@@ -1,0 +1,8 @@
+build:
+  docker:
+    web: server/Dockerfile
+
+release:
+  image: web
+  command:
+    - alembic upgrade head

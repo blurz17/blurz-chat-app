@@ -10,13 +10,13 @@ from jinja2 import Template
 
 BASE_DIR = Path(__file__).resolve().parent
 
-Mail_Config = ConnectionConfig( 
-    MAIL_USERNAME=Config.MAIL_USERNAME,
-    MAIL_PASSWORD=Config.MAIL_PASSWORD,
-    MAIL_FROM=Config.MAIL_FROM,
+Mail_Config = ConnectionConfig(
+    MAIL_USERNAME=Config.MAIL_USERNAME or "noreply@blurz.app",
+    MAIL_PASSWORD=Config.MAIL_PASSWORD or "unset",
+    MAIL_FROM=Config.MAIL_FROM or "noreply@blurz.app",
     MAIL_PORT=Config.MAIL_PORT,
-    MAIL_SERVER=Config.MAIL_SERVER,
-    MAIL_FROM_NAME=Config.MAIL_FROM_NAME,
+    MAIL_SERVER=Config.MAIL_SERVER or "localhost",
+    MAIL_FROM_NAME=Config.MAIL_FROM_NAME or "Blurz",
     MAIL_STARTTLS=Config.MAIL_STARTTLS,
     MAIL_SSL_TLS=Config.MAIL_SSL_TLS,
     USE_CREDENTIALS=Config.USE_CREDENTIALS,
