@@ -155,24 +155,24 @@ async def create_url_verification(
     background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_session),
 ):
-    email = (email_data.email or "").strip().lower()
-    if not email:
+    identifier = (email_data.email or "").strip()
+    if not identifier:
         raise DataNotFound()
 
-    user = await user_service.get_user_by_email(email, session)
+    user = await user_service.get_user_by_identifier(identifier, session)
     if user and not user.is_verified:
-        token = email_verification_link.create_safe_url({"email": email})
+        token = email_verification_link.create_safe_url({"email": user.email})
         link = f"{config.domain.rstrip('/')}/auth/verify/{token}"
         background_tasks.add_task(
             bg_send_mail,
-            rec=[email],
+            rec=[user.email],
             sub="Verify your Blurz account",
             html_path="verify_message.html",
             data_var={"link": link},
         )
 
     return JSONResponse(
-        content={"message": "If the email exists, a verification link has been sent."},
+        content={"message": "If the account exists, a verification link has been sent."},
         status_code=status.HTTP_200_OK,
     )
 
