@@ -1,44 +1,94 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
+ *
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
 
-import { z } from 'zod';
+export type MessageType =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'document'
+  | 'file'
+  | 'system'
+  | 'call';
 
-export const MessageSchema = z.object({
-  id: z.string().uuid(),
-  chat_id: z.string().uuid(),
-  sender_id: z.string().uuid(),
-  content: z.string().nullable().optional(),
-  sent_at: z.string(),
-  msg_type: z.enum(['text', 'file', 'image', 'video', 'audio', 'document']).optional().default('text'),
-  status: z.enum(['sent', 'delivered', 'read']).optional().default('sent'),
-  file_key: z.string().nullable().optional(),
-  file_name: z.string().nullable().optional(),
-  file_url: z.string().nullable().optional(),
-  file_size: z.number().nullable().optional(),
-  file_mime: z.string().nullable().optional(),
-  thumbnail_url: z.string().nullable().optional(),
-});
-export type Message = z.infer<typeof MessageSchema>;
+export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 
-// ── WebSocket Payloads ──────────────────────────────────────────────
-export const WsIncomingMessageSchema = z.object({
-  type: z.string(),
-  chat_id: z.string().optional(),
-  message_id: z.string().optional(),
-  sender_id: z.string().optional(),
-  content: z.string().optional(),
-  sent_at: z.string().optional(),
-  user_id: z.string().optional(),
-});
-export type WsIncomingMessage = z.infer<typeof WsIncomingMessageSchema>;
+export interface ReplyPreview {
+  id: string;
+  sender_id: string;
+  sender_name: string;
+  content: string | null;
+  msg_type: MessageType;
+  file_name?: string | null;
+  thumbnail_url?: string | null;
+  deleted_for_everyone?: boolean;
+}
 
-export const SendMessagePayloadSchema = z.object({
-  type: z.literal('message').default('message'),
-  chat_id: z.string().uuid(),
-  content: z.string().min(1),
-});
-export type SendMessagePayload = z.infer<typeof SendMessagePayloadSchema>;
+export interface ReactionGroup {
+  emoji: string;
+  count: number;
+  user_ids: string[];
+  me: boolean;
+}
+
+export interface Message {
+  id: string;
+  chat_id: string;
+  sender_id: string;
+  sender_name?: string | null;
+  sender_avatar?: string | null;
+  content: string | null;
+  msg_type: MessageType;
+  status: MessageStatus;
+  sent_at: string;
+
+  is_edited?: boolean;
+  edited_at?: string | null;
+  deleted_for_everyone?: boolean;
+  deleted_at?: string | null;
+
+  reply_to_id?: string | null;
+  reply_to?: ReplyPreview | null;
+  forwarded_from_id?: string | null;
+  client_temp_id?: string | null;
+
+  file_key?: string | null;
+  file_name?: string | null;
+  file_url?: string | null;
+  file_size?: number | null;
+  file_mime?: string | null;
+  thumbnail_url?: string | null;
+  audio_duration_ms?: number | null;
+  waveform?: number[] | null;
+
+  reactions?: ReactionGroup[];
+  is_starred?: boolean;
+
+  // Client-only optimistic state
+  upload_progress?: number;
+}
+
+export interface PaginatedMessagesResponse {
+  items: Message[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export interface MessageReceiptUser {
+  user_id: string;
+  first_name: string;
+  last_name: string;
+  profile_url?: string | null;
+  read_at?: string | null;
+  delivered_at?: string | null;
+}
+
+export interface MessageInfoResponse {
+  message_id: string;
+  read_by: MessageReceiptUser[];
+  delivered_to: MessageReceiptUser[];
+}

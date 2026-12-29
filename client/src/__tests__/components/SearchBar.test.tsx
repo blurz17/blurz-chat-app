@@ -96,7 +96,7 @@ describe('SearchBar', () => {
      */
     const { container } = renderWithProviders(<SearchBar {...defaultProps} />);
     const outerDiv = container.firstChild as HTMLElement;
-    expect(outerDiv.style.position).toBe('relative');
+    expect(outerDiv.className).toContain('relative');
     expect(outerDiv.className).not.toContain('px-');
     expect(outerDiv.className).not.toContain('py-');
   });

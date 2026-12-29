@@ -1,4 +1,9 @@
+/*
+ * Copyright (c) 2026 Blurz
+ */
+
 import { FileText, Download } from 'lucide-react';
+import { formatFileSize } from '../../../utils/date';
 
 interface FileBubbleProps {
   fileName: string;
@@ -8,61 +13,35 @@ interface FileBubbleProps {
   isMine: boolean;
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 export default function FileBubble({ fileName, fileUrl, fileSize, isMine }: FileBubbleProps) {
   return (
     <a
       href={fileUrl}
       target="_blank"
       rel="noopener noreferrer"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        padding: '8px 12px',
-        borderRadius: 8,
-        background: isMine ? 'rgba(255,255,255,0.1)' : 'var(--color-bg-input)',
-        textDecoration: 'none',
-        color: 'inherit',
-        minWidth: 200,
-      }}
+      download={fileName}
+      className={`flex items-center gap-3 p-2.5 rounded-xl min-w-[210px] max-w-[290px] transition-colors ${
+        isMine
+          ? 'bg-black/20 hover:bg-black/30 text-white'
+          : 'bg-[var(--bg-input)] hover:bg-[var(--bg-active)] text-[var(--text-primary)]'
+      }`}
     >
-      <div style={{
-        width: 40,
-        height: 40,
-        borderRadius: 8,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: isMine ? 'rgba(255,255,255,0.15)' : 'var(--color-accent)',
-        flexShrink: 0,
-      }}>
-        <FileText size={20} style={{ color: '#fff' }} />
+      <div
+        className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+          isMine ? 'bg-white/15 text-white' : 'bg-[var(--accent-soft)] text-[var(--accent-light)]'
+        }`}
+      >
+        <FileText size={20} />
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={{
-          fontSize: 13,
-          fontWeight: 600,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          margin: 0,
-          color: isMine ? '#fff' : 'var(--chat-recv-text)',
-        }}>
-          {fileName}
-        </p>
-        {fileSize && (
-          <p style={{ fontSize: 11, margin: '2px 0 0', opacity: 0.7, color: isMine ? '#fff' : 'var(--chat-recv-text)' }}>
+      <div className="flex-1 min-w-0">
+        <p className="text-xs font-semibold truncate">{fileName}</p>
+        {fileSize ? (
+          <p className={`text-[11px] mt-0.5 ${isMine ? 'text-white/70' : 'text-[var(--text-muted)]'}`}>
             {formatFileSize(fileSize)}
           </p>
-        )}
+        ) : null}
       </div>
-      <Download size={18} style={{ flexShrink: 0, opacity: 0.6, color: isMine ? '#fff' : 'var(--chat-recv-text)' }} />
+      <Download size={16} className="shrink-0 opacity-75" />
     </a>
   );
 }

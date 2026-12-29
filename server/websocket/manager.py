@@ -1,18 +1,21 @@
 # Copyright (c) 2026 Blurz
-# 
+#
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
 """
-WebSocket Connection Manager
-In-memory registry of user_id → WebSocket for this server instance.
-Also handles presence tracking in Redis.
+Multi-Device WebSocket Connection Manager
 
-Decoupled from PubSubListener — receives messages via a registered
-callback (handle_pubsub_message) rather than holding a subscriber reference.
+Supports multiple concurrent tabs / devices per user (e.g. phone + desktop)
+with ZERO disconnect ping-pong loops, plus:
+  - Cross-device self-sync (message sent on phone syncs to desktop via origin_conn_id)
+  - Personal `user:{id}` + `chat:{id}` Pub/Sub routing
+  - Remote session revocation (closes only sockets tied to the revoked session_id)
+  - Redis-backed presence with accurate last-device offline detection
 """
-import uuid
 import logging
+import uuid
+from typing import Dict, List, Optional, Set, Tuple
 from fastapi.websockets import WebSocket
 from redis.asyncio import Redis
 
@@ -20,66 +23,87 @@ logger = logging.getLogger(__name__)
 
 
 class ConnectionManager:
-    """
-    Single responsibility: track WebSocket connections and deliver messages.
-
-    Does NOT know about PubSubListener. The subscriber calls
-    handle_pubsub_message() as a plain callback — this class doesn't
-    care how the message arrived (Redis, test, another source, etc).
-
-    Internal state:
-        connections:  user_id → WebSocket
-        user_chats:   user_id → [chat_id, ...]
-        chat_members: chat_id → {user_id, ...}
-    """
-
-    def __init__(self, redis_client: Redis):
-        # Redis is used ONLY for presence tracking (not pub/sub)
+    def __init__(self, redis_client: Redis, subscriber=None):
         self.redis = redis_client
-        self.connections: dict[uuid.UUID, WebSocket] = {}
-        self.user_chats: dict[uuid.UUID, list[uuid.UUID]] = {}
-        self.chat_members: dict[uuid.UUID, set[uuid.UUID]] = {}
+        self._subscriber = subscriber
+        # user_id -> {conn_id: WebSocket}
+        self.connections: Dict[uuid.UUID, Dict[str, WebSocket]] = {}
+        # conn_id -> session_id (for targeted remote sign-out)
+        self.conn_sessions: Dict[str, Optional[str]] = {}
+        # user_id -> set[chat_id]
+        self.user_chats: Dict[uuid.UUID, Set[uuid.UUID]] = {}
+        # chat_id -> set[user_id]
+        self.chat_members: Dict[uuid.UUID, Set[uuid.UUID]] = {}
 
-    # ── Connection lifecycle ──────────────────────────────────────────────
+    def set_subscriber(self, subscriber):
+        self._subscriber = subscriber
+
+    # ── Connection lifecycle ──────────────────────────────────────────
 
     async def register(
         self,
         user_id: uuid.UUID,
         websocket: WebSocket,
-        chat_ids: list[uuid.UUID],
-    ):
+        chat_ids: List[uuid.UUID],
+        conn_id: Optional[str] = None,
+        session_id: Optional[str] = None,
+    ) -> Tuple[str, bool]:
         """
-        Register a user's WebSocket connection.
-        chat_ids must already be validated from DB before calling this.
+        Register a WebSocket connection for `user_id`.
+        Returns (conn_id, became_online) where became_online is True if this was the user's first local connection.
         """
-        # Close existing connection if user reconnects from another tab/device
-        if user_id in self.connections:
-            try:
-                await self.connections[user_id].close(
-                    code=4001, reason="New connection opened"
-                )
-            except Exception:
-                pass
+        cid = conn_id or str(uuid.uuid4())
+        user_conns = self.connections.setdefault(user_id, {})
+        became_online = len(user_conns) == 0
 
-        self.connections[user_id] = websocket
-        self.user_chats[user_id] = chat_ids
+        user_conns[cid] = websocket
+        self.conn_sessions[cid] = session_id
 
+        chat_set = self.user_chats.setdefault(user_id, set())
+        chat_set.update(chat_ids)
         for chat_id in chat_ids:
             self.chat_members.setdefault(chat_id, set()).add(user_id)
 
-        # Presence: simple Redis key with TTL — refreshed on ping
-        await self.redis.set(f"presence:{user_id}", "online", ex=60)
+        try:
+            await self.redis.set(f"presence:{user_id}", "online", ex=75)
+        except Exception as e:
+            logger.warning("Failed to set presence for %s: %s", user_id, e)
 
-        logger.info(f"User {user_id} registered ({len(chat_ids)} chats)")
+        logger.info(
+            "User %s registered conn=%s (total_conns=%d, chats=%d)",
+            user_id, cid, len(user_conns), len(chat_set),
+        )
+        return cid, became_online
 
-    async def unregister(self, user_id: uuid.UUID) -> list[uuid.UUID]:
+    async def unregister(
+        self, user_id: uuid.UUID, conn_id: Optional[str] = None
+    ) -> Tuple[List[uuid.UUID], bool]:
         """
-        Remove a user's WebSocket connection.
-        Returns the list of chat_ids that now have NO local members
-        so the caller (route) can unsubscribe them from Redis pub/sub.
+        Remove a single connection (or all connections for user_id if conn_id is None).
+        Returns (orphaned_chat_ids, went_offline).
         """
-        chat_ids = self.user_chats.pop(user_id, [])
+        user_conns = self.connections.get(user_id)
+        if not user_conns:
+            return [], False
+
+        if conn_id is not None:
+            user_conns.pop(conn_id, None)
+            self.conn_sessions.pop(conn_id, None)
+        else:
+            for existing_cid in list(user_conns.keys()):
+                self.conn_sessions.pop(existing_cid, None)
+            user_conns.clear()
+
+        if user_conns:
+            # User still has at least one other open tab/device
+            logger.info(
+                "User %s closed conn=%s (%d remaining)", user_id, conn_id, len(user_conns)
+            )
+            return [], False
+
+        # Last connection for this user closed
         self.connections.pop(user_id, None)
+        chat_ids = list(self.user_chats.pop(user_id, set()))
 
         for chat_id in chat_ids:
             members = self.chat_members.get(chat_id)
@@ -88,121 +112,167 @@ class ConnectionManager:
                 if not members:
                     del self.chat_members[chat_id]
 
-        await self.redis.delete(f"presence:{user_id}")
+        try:
+            await self.redis.delete(f"presence:{user_id}")
+        except Exception as e:
+            logger.warning("Failed to clear presence for %s: %s", user_id, e)
 
-        # Tell the caller which channels are now empty locally
         still_needed = {cid for cids in self.user_chats.values() for cid in cids}
         orphaned = [cid for cid in chat_ids if cid not in still_needed]
 
         logger.info(
-            f"User {user_id} unregistered. "
-            f"Orphaned channels to unsubscribe: {len(orphaned)}"
+            "User %s went offline. Orphaned chat channels: %d", user_id, len(orphaned)
         )
-        return orphaned
+        return orphaned, True
 
-    # ── Presence ──────────────────────────────────────────────────────────
+    # ── Presence ──────────────────────────────────────────────────────
 
     async def refresh_presence(self, user_id: uuid.UUID):
-        """Refresh the presence TTL. Called on heartbeat/ping."""
-        await self.redis.set(f"presence:{user_id}", "online", ex=60)
+        try:
+            await self.redis.set(f"presence:{user_id}", "online", ex=75)
+        except Exception as e:
+            logger.warning("Failed to refresh presence for %s: %s", user_id, e)
 
     def is_online(self, user_id: uuid.UUID) -> bool:
-        """Check if a user is connected locally on THIS server instance."""
-        return user_id in self.connections
+        return bool(self.connections.get(user_id))
 
-    # ── Delivery ──────────────────────────────────────────────────────────
+    # ── Dynamic chat membership ───────────────────────────────────────
 
-    async def add_user_to_chat(
-        self, user_id: uuid.UUID, chat_id: uuid.UUID
-    ):
-        """
-        Dynamically add a chat to a connected user's subscription map.
-        Called when a new chat is created while the user is already connected.
-        """
+    async def add_user_to_chat(self, user_id: uuid.UUID, chat_id: uuid.UUID):
         if user_id not in self.connections:
-            return  # user not connected, nothing to do
-
-        if user_id in self.user_chats:
-            if chat_id not in self.user_chats[user_id]:
-                self.user_chats[user_id].append(chat_id)
-        else:
-            self.user_chats[user_id] = [chat_id]
-
+            return
+        self.user_chats.setdefault(user_id, set()).add(chat_id)
         self.chat_members.setdefault(chat_id, set()).add(user_id)
-        logger.info(f"Dynamically added chat {chat_id} to user {user_id}")
 
-    async def send_to_user(self, user_id: uuid.UUID, payload: dict):
-        """Send a JSON payload directly to a specific user's WebSocket."""
-        ws = self.connections.get(user_id)
+    async def remove_user_from_chat(self, user_id: uuid.UUID, chat_id: uuid.UUID):
+        if user_id in self.user_chats:
+            self.user_chats[user_id].discard(chat_id)
+        members = self.chat_members.get(chat_id)
+        if members:
+            members.discard(user_id)
+            if not members:
+                del self.chat_members[chat_id]
+
+    # ── Delivery ──────────────────────────────────────────────────────
+
+    async def send_to_connection(
+        self, user_id: uuid.UUID, conn_id: str, payload: dict
+    ):
+        ws = self.connections.get(user_id, {}).get(conn_id)
         if not ws:
-            logger.debug(f"User {user_id} not connected locally, skipping send")
             return
         try:
             await ws.send_json(payload)
         except Exception as e:
-            logger.warning(f"Send failed for {user_id}, unregistering: {e}")
-            await self.unregister(user_id)
+            logger.warning("Send failed for user=%s conn=%s: %s", user_id, conn_id, e)
+            await self.unregister(user_id, conn_id)
+
+    async def send_to_user(
+        self,
+        user_id: uuid.UUID,
+        payload: dict,
+        exclude_conn_id: Optional[str] = None,
+    ):
+        """Send payload to ALL active connections of a user (optionally excluding origin_conn_id)."""
+        conns = dict(self.connections.get(user_id, {}))
+        if not conns:
+            return
+        for cid, ws in conns.items():
+            if exclude_conn_id and cid == exclude_conn_id:
+                continue
+            try:
+                await ws.send_json(payload)
+            except Exception as e:
+                logger.warning("Send failed for user=%s conn=%s: %s", user_id, cid, e)
+                await self.unregister(user_id, cid)
+
+    async def close_session_connections(self, user_id: uuid.UUID, session_id: str):
+        """Immediately disconnect any WebSockets belonging to a revoked session."""
+        conns = dict(self.connections.get(user_id, {}))
+        for cid, ws in conns.items():
+            if self.conn_sessions.get(cid) == session_id:
+                try:
+                    await ws.send_json({"type": "session_revoked", "session_id": session_id})
+                    await ws.close(code=4001, reason="Session revoked")
+                except Exception:
+                    pass
+                await self.unregister(user_id, cid)
 
     async def deliver_to_chat(
         self,
         chat_id: uuid.UUID,
         payload: dict,
-        exclude_user_id: uuid.UUID | None = None,
+        exclude_user_id: Optional[uuid.UUID] = None,
+        exclude_conn_id: Optional[str] = None,
     ):
         """
         Deliver payload to all locally connected members of a chat.
-        Skips exclude_user_id (typically the sender).
+        - If `exclude_conn_id` is provided: delivers to ALL members AND the sender's OTHER devices (multi-device sync!).
+        - If `exclude_user_id` is provided without `exclude_conn_id`: skips all connections of that user.
         """
-        members = set(self.chat_members.get(chat_id, set()))  # snapshot to avoid mutation issues
+        members = set(self.chat_members.get(chat_id, set()))
         for uid in members:
-            if uid == exclude_user_id:
+            if exclude_user_id and uid == exclude_user_id and not exclude_conn_id:
                 continue
-            await self.send_to_user(uid, payload)
+            await self.send_to_user(
+                uid,
+                payload,
+                exclude_conn_id=exclude_conn_id if (not exclude_user_id or uid == exclude_user_id) else None,
+            )
 
-    # ── Pub/Sub callback ──────────────────────────────────────────────────
+    # ── Pub/Sub callback ──────────────────────────────────────────────
 
     async def handle_pubsub_message(self, decoded: dict):
         """
-        Callback registered with PubSubListener in main.py.
-
-        This is the ONLY entry point for Redis pub/sub messages.
-        PubSubListener calls this without knowing what it does.
-
-        Expected decoded format (from PubSubListener._decode):
-            {
-                "channel": "chat:<uuid>",
-                "data": { "type": "message", "sender_id": "...", ... }
-            }
+        Single entry point for Redis Pub/Sub events (`chat:<uuid>` and `user:<uuid>`).
         """
         try:
             channel: str = decoded["channel"]
             data: dict = decoded["data"]
+            prefix, target_str = channel.split(":", 1)
+            target_id = uuid.UUID(target_str)
 
-            # Extract chat_id from "chat:<uuid>"
-            chat_id = uuid.UUID(channel.split(":", 1)[1])
+            # 1. Personal user channel (`user:<uuid>`)
+            if prefix == "user":
+                event_type = data.get("type")
+                if event_type == "new_chat" and data.get("chat_id"):
+                    new_chat_id = uuid.UUID(data["chat_id"])
+                    await self.add_user_to_chat(target_id, new_chat_id)
+                    if self._subscriber:
+                        await self._subscriber.subscribe([new_chat_id])
+                elif event_type in ("removed_from_chat", "chat_deleted") and data.get("chat_id"):
+                    await self.remove_user_from_chat(target_id, uuid.UUID(data["chat_id"]))
+                elif event_type == "session_revoked" and data.get("session_id"):
+                    await self.close_session_connections(target_id, data["session_id"])
+                    return
 
-            # Exclude sender — they already got an ack directly
-            sender_id_str = data.get("sender_id") or data.get("user_id")
-            sender_id = uuid.UUID(sender_id_str) if sender_id_str else None
+                exclude_conn = data.get("origin_conn_id")
+                await self.send_to_user(target_id, data, exclude_conn_id=exclude_conn)
+                return
 
-            msg_type = data.get("type", "unknown")
-            members = self.chat_members.get(chat_id, set())
-            logger.debug(
-                f"PubSub [{msg_type}] chat={chat_id} "
-                f"sender={sender_id} local_members={len(members)}"
-            )
+            # 2. Chat channel (`chat:<uuid>`)
+            if prefix == "chat":
+                event_type = data.get("type", "unknown")
+                origin_conn_id = data.get("origin_conn_id")
 
-            await self.deliver_to_chat(
-                chat_id=chat_id,
-                payload=data,
-                exclude_user_id=sender_id,
-            )
+                # Typing indicators should never echo back to the sender on any tab
+                if event_type == "typing":
+                    uid_str = data.get("user_id") or data.get("sender_id")
+                    exclude_uid = uuid.UUID(uid_str) if uid_str else None
+                    await self.deliver_to_chat(target_id, data, exclude_user_id=exclude_uid)
+                    return
+
+                # For messages with origin_conn_id: deliver to recipients AND sender's other devices!
+                if origin_conn_id:
+                    await self.deliver_to_chat(target_id, data, exclude_conn_id=origin_conn_id)
+                    return
+
+                # For REST-published events (media, edits, deletes, reactions, group updates):
+                # deliver to everyone in the chat so all devices stay in sync
+                await self.deliver_to_chat(target_id, data)
+                return
 
         except (KeyError, ValueError) as e:
-            logger.error(
-                f"handle_pubsub_message: bad message format: {e} | {decoded}"
-            )
+            logger.error("handle_pubsub_message: bad message format: %s | %s", e, decoded)
         except Exception as e:
-            logger.error(
-                f"handle_pubsub_message: unexpected error: {e} | {decoded}"
-            )
+            logger.error("handle_pubsub_message: unexpected error: %s | %s", e, decoded)

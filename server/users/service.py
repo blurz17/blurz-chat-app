@@ -1,34 +1,60 @@
 # Copyright (c) 2026 Blurz
-# 
+#
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
-from db.models import User 
-from sqlmodel import select
+import uuid
+from sqlmodel import select, or_, func, delete
 from sqlmodel.ext.asyncio.session import AsyncSession
+from db.models import User, ChatParticipants, Message
 from core.errors import UserNotFound, UserAlreadyExists
 from .schemas import Update_User
-import uuid
 
-# get all active users or verified users
-async def get_contacts(session: AsyncSession):
-    query = select(User).where(User.is_verified == True)
-    result = await session.execute(query)
-    users = result.scalars().all()
-    return users
 
-# search for user by username
-async def search_user(query_str: str, session: AsyncSession):
-    query = select(User).where(User.username.ilike(f"%{query_str}%"))
+async def get_contacts(session: AsyncSession, exclude_user_id: uuid.UUID | None = None):
+    query = select(User).where(User.is_verified == True)  # noqa: E712
+    if exclude_user_id:
+        query = query.where(User.id != exclude_user_id)
+    query = query.order_by(User.first_name.asc(), User.last_name.asc()).limit(100)
     result = await session.execute(query)
-    users = result.scalars().all()
-    return users
+    return result.scalars().all()
+
+
+async def search_user(
+    query_str: str,
+    session: AsyncSession,
+    exclude_user_id: uuid.UUID | None = None,
+    limit: int = 25,
+):
+    cleaned = query_str.strip()
+    if not cleaned:
+        return []
+    pattern = f"%{cleaned}%"
+    full_name = func.concat(User.first_name, " ", User.last_name)
+    query = (
+        select(User)
+        .where(User.is_verified == True)  # noqa: E712
+        .where(
+            or_(
+                User.username.ilike(pattern),
+                User.first_name.ilike(pattern),
+                User.last_name.ilike(pattern),
+                full_name.ilike(pattern),
+                User.phone.ilike(pattern),
+            )
+        )
+    )
+    if exclude_user_id:
+        query = query.where(User.id != exclude_user_id)
+    query = query.limit(limit)
+    result = await session.execute(query)
+    return result.scalars().all()
+
 
 async def is_username_exist(username: str, session: AsyncSession):
     query = select(User).where(User.username == username)
     result = await session.execute(query)
-    user = result.scalar_one_or_none()
-    return user
+    return result.scalar_one_or_none()
 
 
 async def update_user(user_id: uuid.UUID, session: AsyncSession, update_data: Update_User):
@@ -36,55 +62,41 @@ async def update_user(user_id: uuid.UUID, session: AsyncSession, update_data: Up
         existing = await is_username_exist(update_data.username, session)
         if existing and existing.id != user_id:
             raise UserAlreadyExists()
-    
+
     query = select(User).where(User.id == user_id)
     result = await session.execute(query)
     user = result.scalar_one_or_none()
     if not user:
         raise UserNotFound()
-    
-    # Only update fields that were explicitly set (not None)
+
     for key, value in update_data.model_dump(exclude_unset=True).items():
-        setattr(user, key, value)
-    
+        if value is not None or key == "bio":
+            setattr(user, key, value)
+
     session.add(user)
     await session.commit()
     await session.refresh(user)
     return user
 
 
-async def get_user_by_id(id:uuid.UUID,session:AsyncSession):
-    statment = select(User).where(User.id == id)
-    result = await session.execute(statment)
-    user = result.scalar_one_or_none()
-    return user
+async def get_user_by_id(id: uuid.UUID, session: AsyncSession):
+    statement = select(User).where(User.id == id)
+    result = await session.execute(statement)
+    return result.scalar_one_or_none()
 
 
 async def delete_user_account(user_id: uuid.UUID, session: AsyncSession) -> bool:
-    """Delete user and all associated data (chats, messages, participants)."""
-    from sqlmodel import delete
-    from db.models import ChatParticipants, Message, Chat
-    
+    """Delete user and all associated data cleanly."""
     try:
         user = await get_user_by_id(user_id, session)
         if not user:
             return False
-        
-        # 1. Delete all messages sent by this user
-        await session.execute(
-            delete(Message).where(Message.sender_id == user_id)
-        )
-        
-        # 2. Delete all chat_participants entries for this user
-        await session.execute(
-            delete(ChatParticipants).where(ChatParticipants.user_id == user_id)
-        )
-        
-        # 3. Delete the user
+
+        await session.execute(delete(Message).where(Message.sender_id == user_id))
+        await session.execute(delete(ChatParticipants).where(ChatParticipants.user_id == user_id))
         await session.delete(user)
         await session.commit()
         return True
-        
-    except Exception as e:
+    except Exception:
         await session.rollback()
-        raise e
+        raise

@@ -1,18 +1,13 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-interface DateDividerProps {
-  label: string;
-}
-
-export default function DateDivider({ label }: DateDividerProps) {
+export default function DateDivider({ label }: { label: string }) {
   return (
-    <div className="date-separator">
-      <span>{label}</span>
+    <div className="sticky top-2 z-10 flex items-center justify-center my-3 pointer-events-none select-none">
+      <span className="px-3.5 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-[var(--bg-surface)]/90 backdrop-blur-md text-[var(--text-secondary)] border border-[var(--border-subtle)] shadow-xs">
+        {label}
+      </span>
     </div>
   );
 }

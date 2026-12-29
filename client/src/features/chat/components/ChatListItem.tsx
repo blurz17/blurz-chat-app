@@ -1,264 +1,305 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-import { Avatar } from '../../../components/ui/Avatar';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import {
+  Check,
+  CheckCheck,
+  Pin,
+  PinOff,
+  BellOff,
+  Bell,
+  Archive,
+  ArchiveRestore,
+  Trash2,
+  MoreHorizontal,
+  Eraser,
+} from 'lucide-react';
 import type { ChatListItem } from '../../../types/chat.types';
-import { formatDistanceToNow } from 'date-fns';
-import { Check, CheckCheck, Trash2 } from 'lucide-react';
-import { useState, useRef, useEffect } from 'react';
+import { useUIStore } from '../../../store/ui.store';
+import {
+  useChatPreferences,
+  useClearChatHistory,
+  useDeleteChats,
+} from '../../../hooks/useChats';
+import { Avatar } from '../../../components/ui/Avatar';
+import { formatChatListTime } from '../../../utils/date';
 
 interface Props {
   chat: ChatListItem;
   isActive: boolean;
   onClick: () => void;
-  onDelete?: (chatId: string) => void;
   currentUserId: string;
   isSelectMode?: boolean;
   isSelected?: boolean;
   onToggleSelect?: (chatId: string) => void;
 }
 
-function formatTime(dateStr: string): string {
-  try {
-    const t = formatDistanceToNow(new Date(dateStr), { addSuffix: false });
-    return t
-      .replace('about ', '')
-      .replace(' hours', 'h').replace(' hour', 'h')
-      .replace(' minutes', 'm').replace(' minute', 'm')
-      .replace(' days', 'd').replace(' day', 'd');
-  } catch {
-    return '';
+function getPreviewText(chat: ChatListItem, currentUserId: string): { text: string; isMe: boolean } {
+  const m = chat.last_message;
+  if (!m) return { text: 'No messages yet', isMe: false };
+
+  const isMe = m.sender_id === currentUserId;
+  if (m.deleted_for_everyone) {
+    return { text: '🚫 This message was deleted', isMe };
   }
+
+  let body = m.content || '';
+  if (m.msg_type === 'image') body = m.content && m.content !== 'Image' ? `📷 ${m.content}` : '📷 Photo';
+  else if (m.msg_type === 'video') body = '🎥 Video';
+  else if (m.msg_type === 'audio') body = '🎤 Voice message';
+  else if (m.msg_type === 'document' || m.msg_type === 'file') body = `📄 ${m.content || 'File'}`;
+  else if (m.msg_type === 'call') body = `📞 ${m.content || 'Call'}`;
+
+  if (m.msg_type === 'system' || m.msg_type === 'call') {
+    return { text: body, isMe: false };
+  }
+
+  if (chat.is_group && !isMe && m.sender_name) {
+    const first = m.sender_name.split(' ')[0];
+    return { text: `${first}: ${body}`, isMe: false };
+  }
+
+  return { text: body, isMe };
 }
 
-export default function ChatListItemComponent({ chat, isActive, onClick, onDelete, currentUserId, isSelectMode, isSelected, onToggleSelect }: Props) {
-  const p = chat.participants;
-  const name = `${p.first_name} ${p.last_name}`;
-  const lastMsg = chat.last_message;
-  const [showMenu, setShowMenu] = useState(false);
-  const [menuPos, setMenuPos] = useState({ x: 0, y: 0 });
-  const menuRef = useRef<HTMLDivElement>(null);
+export default function ChatListItemComponent({
+  chat,
+  isActive,
+  onClick,
+  currentUserId,
+  isSelectMode,
+  isSelected,
+  onToggleSelect,
+}: Props) {
+  const typing = useUIStore((s) => s.typingUsers[chat.id]);
+  const presenceMap = useUIStore((s) => s.presenceMap);
 
-  // Close menu on outside click
-  useEffect(() => {
-    if (!showMenu) return;
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setShowMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showMenu]);
+  const prefsMutation = useChatPreferences();
+  const clearMutation = useClearChatHistory();
+  const deleteMutation = useDeleteChats();
 
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    setMenuPos({ x: e.clientX, y: e.clientY });
-    setShowMenu(true);
-  };
+  const partner = chat.participants;
+  const displayName = chat.is_group
+    ? chat.name || 'Group Chat'
+    : partner
+      ? `${partner.first_name} ${partner.last_name}`.trim() || partner.username || 'User'
+      : 'Chat';
+  const avatarSrc = chat.is_group ? chat.avatar_url : partner?.profile_url;
 
-  let preview = 'No messages yet';
-  let isMe = false;
-  if (lastMsg?.content) {
-    isMe = lastMsg.sender_id === currentUserId;
-    preview = isMe ? `You: ${lastMsg.content}` : lastMsg.content;
-  }
+  const livePresence = partner ? presenceMap[partner.user_id] : undefined;
+  const isOnline = !chat.is_group && (livePresence?.isOnline ?? partner?.is_online ?? false);
 
-  const timeAgo = lastMsg?.sent_at ? formatTime(lastMsg.sent_at) : '';
-  const lastMsgStatus = (lastMsg as Record<string, unknown>)?.status as string | undefined;
-  const isRead = lastMsgStatus === 'read';
-  const isDelivered = lastMsgStatus === 'delivered' || lastMsgStatus === 'read';
-  const unreadCount = (chat as Record<string, unknown>).unread_count as number | undefined ?? 0;
-
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-
-  const startPress = (x: number, y: number) => {
-    timerRef.current = setTimeout(() => {
-      setMenuPos({ x, y });
-      setShowMenu(true);
-    }, 600); // 600ms for long press
-  };
-
-  const cancelPress = () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
+  const { text: previewText, isMe } = getPreviewText(chat, currentUserId);
+  const timeLabel = formatChatListTime(chat.last_message?.sent_at || chat.created_at);
+  const lastStatus = chat.last_message?.status;
+  const unreadCount = chat.unread_count || 0;
 
   return (
-    <button
+    <div
       data-testid="chat-list-item"
       data-active={isActive ? 'true' : 'false'}
-      onClick={(e) => {
+      onClick={() => {
         if (isSelectMode) {
           onToggleSelect?.(chat.id);
-          return;
+        } else {
+          onClick();
         }
-        if (showMenu) {
-          setShowMenu(false);
-          return;
+      }}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (isSelectMode) onToggleSelect?.(chat.id);
+          else onClick();
         }
-        onClick();
       }}
-      onContextMenu={handleContextMenu}
-      onTouchStart={(e) => {
-        const touch = e.touches[0];
-        startPress(touch.clientX, touch.clientY);
-      }}
-      onTouchEnd={cancelPress}
-      onTouchMove={cancelPress}
-      onMouseDown={(e) => {
-        // Only for primary button long press if we wanted it on desktop too
-        // but contextmenu usually handles right click on desktop
-      }}
-      onMouseUp={cancelPress}
-      onMouseLeave={cancelPress}
-      className="chat-list-item"
-      style={{
-        background: isActive ? 'var(--chat-selected)' : 'transparent',
-        position: 'relative',
-      }}
+      className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-150 select-none ${
+        isActive
+          ? 'bg-[var(--accent-soft)]'
+          : 'hover:bg-[var(--bg-hover)]'
+      }`}
     >
-      {/* Right-click context menu */}
-      {showMenu && (
-        <div
-          ref={menuRef}
-          style={{
-            position: 'fixed',
-            left: menuPos.x,
-            top: menuPos.y,
-            zIndex: 100,
-            background: 'var(--color-bg-panel)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 10,
-            padding: '4px 0',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
-            minWidth: 160,
-          }}
-        >
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowMenu(false);
-              onDelete?.(chat.id);
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              width: '100%',
-              padding: '10px 14px',
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--color-danger)',
-              fontSize: 13,
-              fontWeight: 500,
-              cursor: 'pointer',
-              textAlign: 'left',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(239,68,68,0.1)')}
-            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-          >
-            <Trash2 size={15} />
-            Delete Chat
-          </button>
-        </div>
+      {/* Active left bar */}
+      {isActive && (
+        <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-[var(--accent)]" />
       )}
-      {/* Avatar or Checkbox */}
-      <div style={{ flexShrink: 0, position: 'relative' }}>
-        {isSelectMode ? (
-          <div style={{
-            width: 48,
-            height: 48,
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: isSelected ? 'var(--color-accent)' : 'var(--color-bg-input)',
-            border: `2px solid ${isSelected ? 'var(--color-accent)' : 'var(--color-border)'}`,
-            color: 'white',
-          }}>
-            {isSelected && <Check size={20} />}
-          </div>
-        ) : (
-          <Avatar src={p.profile_url} name={name} size="md" showOnline />
-        )}
-      </div>
 
-      {/* Content */}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        {/* Top row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span
-            data-testid="contact-name"
-            style={{
-              fontSize: 14,
-              fontWeight: 600,
-              color: 'var(--chat-text-1)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {name}
-          </span>
-          {timeAgo && (
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 500,
-                flexShrink: 0,
-                color: unreadCount > 0 ? 'var(--chat-green)' : 'var(--chat-text-2)',
-              }}
-            >
-              {timeAgo}
-            </span>
-          )}
+      {/* Avatar or selection checkbox */}
+      {isSelectMode ? (
+        <div
+          className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 border-2 transition-colors ${
+            isSelected
+              ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+              : 'bg-[var(--bg-input)] border-[var(--border-strong)]'
+          }`}
+        >
+          {isSelected && <Check size={18} />}
         </div>
+      ) : (
+        <Avatar
+          src={avatarSrc}
+          name={displayName}
+          size="md"
+          isGroup={chat.is_group}
+          showOnline={isOnline}
+        />
+      )}
 
-        {/* Bottom row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
-          <p
-            data-testid="last-message"
-            style={{
-              fontSize: 13,
-              color: 'var(--chat-text-2)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              flex: 1,
-              margin: 0,
-            }}
-          >
-            {isMe && lastMsg && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', marginRight: 4, verticalAlign: 'middle' }}>
-                {isRead
-                  ? <CheckCheck size={13} style={{ color: '#93c5fd' }} />
-                  : isDelivered
-                    ? <CheckCheck size={13} style={{ color: 'var(--chat-tick-sent)' }} />
-                    : <Check size={13} style={{ color: 'var(--chat-tick-sent)' }} />
-                }
+      {/* Body */}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              data-testid="contact-name"
+              className="text-[14.5px] font-semibold text-[var(--text-primary)] truncate"
+            >
+              {displayName}
+            </span>
+            {chat.is_muted && (
+              <BellOff size={12} className="text-[var(--text-muted)] shrink-0" />
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {timeLabel && (
+              <span
+                className={`text-[11px] font-medium ${
+                  unreadCount > 0 ? 'text-[var(--accent-light)] font-semibold' : 'text-[var(--text-muted)]'
+                }`}
+              >
+                {timeLabel}
               </span>
             )}
-            {preview}
-          </p>
+          </div>
+        </div>
 
-          {unreadCount > 0 && (
-            <span
-              data-testid="unread-badge"
-              className="badge"
-              style={{ flexShrink: 0 }}
+        <div className="flex items-center justify-between gap-2 mt-0.5">
+          {typing ? (
+            <p className="text-[13px] font-medium text-[var(--accent-light)] truncate">
+              {chat.is_group && typing.userName
+                ? `${typing.userName.split(' ')[0]} is typing…`
+                : 'typing…'}
+            </p>
+          ) : (
+            <p
+              data-testid="last-message"
+              className="text-[13px] text-[var(--text-secondary)] truncate flex items-center gap-1 min-w-0"
             >
-              {unreadCount}
-            </span>
+              {isMe && chat.last_message && !chat.last_message.deleted_for_everyone && (
+                <span className="inline-flex shrink-0">
+                  {lastStatus === 'read' ? (
+                    <CheckCheck size={14} className="text-[var(--tick-read)]" />
+                  ) : lastStatus === 'delivered' ? (
+                    <CheckCheck size={14} className="text-[var(--text-muted)]" />
+                  ) : (
+                    <Check size={14} className="text-[var(--text-muted)]" />
+                  )}
+                </span>
+              )}
+              <span className="truncate">{previewText}</span>
+            </p>
           )}
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {chat.is_pinned && (
+              <Pin size={12} className="text-[var(--text-muted)] rotate-45" />
+            )}
+            {unreadCount > 0 && (
+              <span
+                data-testid="unread-badge"
+                className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center ${
+                  chat.is_muted
+                    ? 'bg-[var(--bg-active)] text-[var(--text-secondary)]'
+                    : 'bg-[var(--accent)] text-white'
+                }`}
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+
+            {/* Quick Radix menu on hover */}
+            {!isSelectMode && (
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label="Chat options"
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] transition-opacity"
+                  >
+                    <MoreHorizontal size={15} />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content
+                    align="end"
+                    sideOffset={4}
+                    onClick={(e) => e.stopPropagation()}
+                    className="z-50 min-w-[180px] rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] p-1.5 shadow-xl text-sm animate-fade-in"
+                  >
+                    <DropdownMenu.Item
+                      onSelect={() =>
+                        prefsMutation.mutate({
+                          chatId: chat.id,
+                          prefs: { is_pinned: !chat.is_pinned },
+                        })
+                      }
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+                    >
+                      {chat.is_pinned ? <PinOff size={15} /> : <Pin size={15} />}
+                      {chat.is_pinned ? 'Unpin chat' : 'Pin chat'}
+                    </DropdownMenu.Item>
+
+                    <DropdownMenu.Item
+                      onSelect={() =>
+                        prefsMutation.mutate({
+                          chatId: chat.id,
+                          prefs: { is_muted: !chat.is_muted },
+                        })
+                      }
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+                    >
+                      {chat.is_muted ? <Bell size={15} /> : <BellOff size={15} />}
+                      {chat.is_muted ? 'Unmute notifications' : 'Mute notifications'}
+                    </DropdownMenu.Item>
+
+                    <DropdownMenu.Item
+                      onSelect={() =>
+                        prefsMutation.mutate({
+                          chatId: chat.id,
+                          prefs: { is_archived: !chat.is_archived },
+                        })
+                      }
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+                    >
+                      {chat.is_archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+                      {chat.is_archived ? 'Unarchive chat' : 'Archive chat'}
+                    </DropdownMenu.Item>
+
+                    <DropdownMenu.Item
+                      onSelect={() => clearMutation.mutate(chat.id)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+                    >
+                      <Eraser size={15} /> Clear messages
+                    </DropdownMenu.Item>
+
+                    <DropdownMenu.Separator className="h-px bg-[var(--border-subtle)] my-1" />
+
+                    <DropdownMenu.Item
+                      onSelect={() => deleteMutation.mutate([chat.id])}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--danger)] hover:bg-red-500/10 cursor-pointer outline-none"
+                    >
+                      <Trash2 size={15} /> Delete chat
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            )}
+          </div>
         </div>
       </div>
-    </button>
+    </div>
   );
 }

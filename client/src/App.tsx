@@ -1,19 +1,14 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router';
 import { useAuthStore } from './store/auth.store';
 import { useUIStore } from './store/ui.store';
+import { refreshAccessTokenOnce } from './lib/axios';
 import AppShell from './components/layout/AppShell';
-import type { ReactNode } from 'react';
 
-
-// Lazy loaded pages
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const SignupPage = lazy(() => import('./pages/SignupPage'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
@@ -26,77 +21,74 @@ const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
 const LicensePage = lazy(() => import('./pages/LicensePage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
-// ── Loading Fallback ────────────────────────────────────────────────
-function LoadingFallback() {
+
+function SplashLoader() {
   return (
-    <div
-      style={{
-        minHeight: '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--color-bg-primary)',
-      }}
-    >
-      <div
-        className="animate-fade-in"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <div
-          className="animate-spin"
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: '50%',
-            border: '2px solid var(--color-accent)',
-            borderTopColor: 'transparent',
-          }}
-        />
-      </div>
+    <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-[var(--bg-app)]">
+      <img src="/blurz-logo.png" alt="Blurz" className="w-16 h-16 object-contain animate-pulse" />
+      <div className="w-7 h-7 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin" />
     </div>
   );
 }
 
-// ── Route Guards ────────────────────────────────────────────────────
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const authStatus = useAuthStore((s) => s.authStatus);
+  if (authStatus === 'booting') return <SplashLoader />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 
 function PublicRoute({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const authStatus = useAuthStore((s) => s.authStatus);
+  if (authStatus === 'booting') return <SplashLoader />;
   if (isAuthenticated) return <Navigate to="/chat" replace />;
   return <>{children}</>;
 }
 
-// ── Main App ────────────────────────────────────────────────────────
 export default function App() {
   const navigate = useNavigate();
   const logout = useAuthStore((s) => s.logout);
+  const setBootFinished = useAuthStore((s) => s.setBootFinished);
   const theme = useUIStore((s) => s.theme);
+  const accent = useUIStore((s) => s.accent);
 
-  // ── Sync theme to DOM ──────────────────────────────────────────
+  // Sync theme + accent palette to document root
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-accent', accent);
+  }, [accent]);
+
+  // Silent HttpOnly cookie session bootstrap on startup ("Stay Signed In")
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const token = await refreshAccessTokenOnce();
+      if (!cancelled) {
+        setBootFinished(Boolean(token));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [setBootFinished]);
+
+  // Global forced logout event (when refresh fails or remote device revoked session)
+  useEffect(() => {
     const handleAuthError = () => {
       logout();
-      navigate('/login');
+      navigate('/login', { replace: true });
     };
     window.addEventListener('auth-error', handleAuthError);
     return () => window.removeEventListener('auth-error', handleAuthError);
   }, [logout, navigate]);
 
   return (
-    <Suspense fallback={<LoadingFallback />}>
+    <Suspense fallback={<SplashLoader />}>
       <Routes>
         {/* Public Routes */}
         <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
@@ -107,7 +99,7 @@ export default function App() {
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/license" element={<LicensePage />} />
 
-        {/* Protected App Shell Layout */}
+        {/* Protected App Shell */}
         <Route path="/" element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
           <Route index element={<Navigate to="/chat" replace />} />
           <Route path="chat" element={<ChatPage />} />

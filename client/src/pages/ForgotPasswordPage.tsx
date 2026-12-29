@@ -1,134 +1,85 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { ArrowLeft, Mail, CheckCircle2 } from 'lucide-react';
 import { authService } from '../services/auth.service';
 import { extractErrorMessage } from '../lib/axios';
-import { ArrowLeft, Mail } from 'lucide-react';
+import { Input } from '../components/ui/Input';
+import { Button } from '../components/ui/Button';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const resetMutation = useMutation({
-    mutationFn: (email: string) => authService.requestPasswordReset(email),
+    mutationFn: (targetEmail: string) => authService.requestPasswordReset(targetEmail),
     onSuccess: () => {
       setIsSubmitted(true);
       toast.success('Reset link sent if the email exists.');
     },
-    onError: (error) => {
-      toast.error(extractErrorMessage(error));
-    },
+    onError: (error) => toast.error(extractErrorMessage(error)),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
-    resetMutation.mutate(email);
+    resetMutation.mutate(email.trim());
   };
 
   return (
-    <div
-      className="animate-fade-in"
-      style={{
-        minHeight: '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--color-bg-primary)',
-        padding: '16px',
-      }}
-    >
-      <div className="auth-card">
+    <div className="min-h-dvh flex items-center justify-center bg-[var(--bg-app)] p-6">
+      <div className="w-full max-w-[420px] rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-7 sm:p-8 shadow-xl animate-fade-in">
         <Link
           to="/login"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            color: 'var(--color-text-muted)',
-            fontSize: '14px',
-            marginBottom: '24px',
-            transition: 'color 0.2s',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-text-primary)')}
-          onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-muted)')}
+          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] mb-6 transition-colors"
         >
-          <ArrowLeft size={16} />
-          Back to Login
+          <ArrowLeft size={16} /> Back to sign in
         </Link>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 24 }}>
-          <div
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 14,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 14,
-              background: 'linear-gradient(135deg, #6d28d9, #8b5cf6)',
-              boxShadow: '0 4px 20px rgba(109,40,217,0.4)',
-              overflow: 'hidden',
-            }}
-          >
-            <Mail size={28} color="white" />
-          </div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, textAlign: 'center' }}>
-            Forgot Password
-          </h1>
-          <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', textAlign: 'center', marginTop: 8 }}>
-            Enter your email address and we'll send you a link to reset your password.
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-[var(--text-primary)]">Forgot password</h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-1">
+            Enter your email and we&apos;ll send a link to reset your password.
           </p>
         </div>
 
         {isSubmitted ? (
-          <div style={{ textAlign: 'center', padding: '20px 0' }}>
-            <p style={{ fontSize: 15, color: 'var(--color-text-primary)', marginBottom: 20 }}>
-              Check your inbox!
+          <div className="text-center space-y-4 py-4">
+            <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center mx-auto">
+              <CheckCircle2 size={24} />
+            </div>
+            <p className="text-sm text-[var(--text-secondary)]">
+              If an account exists for <strong className="text-[var(--text-primary)]">{email}</strong>, check your inbox for the reset link.
             </p>
-            <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', marginBottom: 24 }}>
-              If an account exists for <strong>{email}</strong>, you will receive an email with instructions on how to reset your password.
-            </p>
-            <button
-              className="btn-primary"
-              onClick={() => setIsSubmitted(false)}
-            >
+            <Button variant="secondary" className="w-full" onClick={() => setIsSubmitted(false)}>
               Try another email
-            </button>
+            </Button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
-                Email Address
-              </label>
-              <input
-                type="email"
-                className="input-field"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                required
-              />
-            </div>
-
-            <button
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Input
+              type="email"
+              label="Email address"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              icon={<Mail size={16} />}
+              required
+            />
+            <Button
               type="submit"
-              className="btn-primary"
-              disabled={!email.trim() || resetMutation.isPending}
-              style={{ marginTop: 6 }}
+              size="lg"
+              className="w-full"
+              loading={resetMutation.isPending}
+              disabled={!email.trim()}
             >
-              {resetMutation.isPending ? 'Sending...' : 'Send Reset Link'}
-            </button>
+              Send Reset Link
+            </Button>
           </form>
         )}
       </div>

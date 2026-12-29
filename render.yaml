@@ -1,44 +1,36 @@
 # render.yaml — Render Infrastructure-as-Code Blueprint
-# Use this to easily deploy the entire backend to Render.
-# In Render, go to Blueprints -> New Blueprint Instance -> Select your repo.
-# This will spin up the API web service.
-
 services:
-  # 1. FastAPI Web Service (API & WebSockets)
   - type: web
     name: blurz-chat-api
     env: docker
     dockerfilePath: server/Dockerfile
     dockerContext: server
-    plan: free # Change to starter/pro if you need more resources or persistent connections
+    plan: free
     startCommand: uvicorn main:app --host 0.0.0.0 --port 8000
-    preDeployCommand: alembic upgrade head # Automatically runs migrations on every deploy!
+    preDeployCommand: alembic upgrade head
     envVars:
-      # Database and Redis connections
       - key: DB_URL
-        sync: false # Set this in the Render dashboard or during blueprint creation
+        sync: false
       - key: Redis_Url
-        sync: false # Set this securely in the Render dashboard or during blueprint creation
-
-      # JWT Security settings
+        sync: false
       - key: jwt_secret
-        generateValue: true # Render will automatically generate a secure random secret key!
+        generateValue: true
       - key: password_secrete_reset
         generateValue: true
       - key: jwt_algorithm
         value: HS256
       - key: refresh_token_expiary
-        value: 7
+        value: "30"
       - key: access_token_expiary
-        value: 30
-
-      # Domain and frontend URL config
+        value: "15"
+      - key: COOKIE_SECURE
+        value: "True"
+      - key: COOKIE_SAMESITE
+        value: lax
       - key: domain
-        sync: false # Set this to your web service's Render URL (e.g. https://blurz-chat-api.onrender.com/api/v1)
+        sync: false
       - key: FRONTEND_URL
-        sync: false # Your Vercel / frontend deployment URL
-
-      # Email Configuration (for mail/verification tokens)
+        sync: false
       - key: MAIL_USERNAME
         sync: false
       - key: MAIL_PASSWORD
@@ -46,7 +38,7 @@ services:
       - key: MAIL_FROM
         sync: false
       - key: MAIL_PORT
-        value: 2525
+        value: "2525"
       - key: MAIL_STARTTLS
         value: "True"
       - key: MAIL_SSL_TLS
@@ -54,8 +46,24 @@ services:
       - key: MAIL_SERVER
         value: smtp-relay.brevo.com
       - key: MAIL_FROM_NAME
-        value: Blurz_chat
-
-      # App Settings
-      - key: debug
+        value: Blurz
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:admin@blurz.app
+      - key: TURN_URL
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
+      - key: DEBUG
         value: "False"

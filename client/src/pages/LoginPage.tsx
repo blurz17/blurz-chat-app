@@ -1,22 +1,25 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
 import { useState } from 'react';
-import { Link } from 'react-router';
-import { AlertCircle } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { AlertCircle, CheckCircle2, Mail } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { authService } from '../services/auth.service';
 import { extractErrorMessage } from '../lib/axios';
 import { useLogin } from '../hooks/useAuth';
+import { AuthBrandPanel } from '../features/auth/AuthBrandPanel';
 import { PasswordField } from '../features/auth/components/PasswordField';
+import { Input } from '../components/ui/Input';
+import { Button } from '../components/ui/Button';
 
 export default function LoginPage() {
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [searchParams] = useSearchParams();
+  const justVerified = searchParams.get('verified') === '1';
+
+  const [form, setForm] = useState({ identifier: '', password: '' });
   const loginMutation = useLogin();
 
   const resendMutation = useMutation({
@@ -25,168 +28,129 @@ export default function LoginPage() {
     onError: (err) => toast.error(extractErrorMessage(err)),
   });
 
-  const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (key: 'identifier' | 'password') => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loginMutation.mutate(form);
+    loginMutation.mutate({ identifier: form.identifier.trim(), email: form.identifier.trim(), password: form.password });
   };
 
-  const isValid = form.email.trim() && form.password.length >= 6;
-  
-  // Extract error info to show resend button if needed
+  const isValid = form.identifier.trim().length > 0 && form.password.length >= 6;
   const errorMessage = loginMutation.error ? extractErrorMessage(loginMutation.error) : null;
   const isUnverified = errorMessage?.toLowerCase().includes('not verified');
 
   return (
-    <div
-      className="animate-fade-in"
-      style={{
-        minHeight: '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--color-bg-primary)',
-        padding: '16px',
-      }}
-    >
-      <div className="auth-card">
-        {/* Logo */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 28 }}>
-          <div
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 14,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 14,
-              background: 'linear-gradient(135deg, #6d28d9, #8b5cf6)',
-              boxShadow: '0 4px 20px rgba(109,40,217,0.4)',
-              overflow: 'hidden',
-            }}
-          >
-            <img src="/blurz-logo.png" alt="Blurz" style={{ width: 40, height: 40, objectFit: 'contain' }} />
-          </div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}>
-            Login to continue
-          </h1>
-        </div>
+    <div className="min-h-dvh flex bg-[var(--bg-app)] overflow-y-auto">
+      <AuthBrandPanel />
 
-        {/* Server error banner */}
-        {errorMessage && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 8,
-              padding: '10px 14px',
-              marginBottom: 16,
-              borderRadius: 10,
-              background: 'rgba(239,68,68,0.1)',
-              border: '1px solid rgba(239,68,68,0.25)',
-              fontSize: 13,
-              color: '#f87171',
-            }}
-          >
-            <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-            <div style={{ flex: 1 }}>
-              <span>{errorMessage}</span>
-              {isUnverified && (
-                <button
-                  type="button"
-                  onClick={() => resendMutation.mutate(form.email)}
-                  disabled={resendMutation.isPending}
-                  style={{
-                    display: 'block',
-                    marginTop: 6,
-                    background: 'none',
-                    border: 'none',
-                    padding: 0,
-                    color: 'var(--color-accent-light)',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  {resendMutation.isPending ? 'Sending...' : 'Resend verification email'}
-                </button>
-              )}
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
+        <div className="w-full max-w-[420px] animate-fade-in">
+          {/* Mobile Brand */}
+          <div className="flex lg:hidden items-center justify-center gap-2.5 mb-8">
+            <img src="/blurz-logo.png" alt="Blurz" className="w-12 h-12 object-contain" />
+            <span className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+              Blurz
+            </span>
+          </div>
+
+          <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-7 sm:p-8 shadow-xl">
+            <div className="mb-6">
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+                Welcome back
+              </h1>
+              <p className="text-sm text-[var(--text-secondary)] mt-1">
+                Sign in once — you&apos;ll stay logged in automatically.
+              </p>
             </div>
-          </div>
-        )}
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Email */}
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
-              Email Address
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              className="input-field"
-              value={form.email}
-              onChange={set('email')}
-              placeholder="you@example.com"
-              autoComplete="email"
-              required
-            />
-          </div>
+            {justVerified && (
+              <div className="flex items-center gap-2.5 p-3.5 mb-5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-sm">
+                <CheckCircle2 size={18} className="shrink-0" />
+                <span>Email verified! You can sign in now.</span>
+              </div>
+            )}
 
-          {/* Password */}
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-                Password
-              </label>
-              <Link to="/forgot-password" style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-accent-light)' }}>
-                Forgot password?
-              </Link>
-            </div>
-            <div style={{ position: 'relative' }}>
-              <PasswordField
-                id="login-password"
-                value={form.password}
-                onChange={set('password')}
-                placeholder="Enter your password"
-                autoComplete="current-password"
+            {errorMessage && (
+              <div className="flex items-start gap-2.5 p-3.5 mb-5 rounded-xl bg-red-500/10 border border-red-500/25 text-red-400 text-sm">
+                <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p>{errorMessage}</p>
+                  {isUnverified && (
+                    <button
+                      type="button"
+                      onClick={() => resendMutation.mutate(form.identifier)}
+                      disabled={resendMutation.isPending}
+                      className="mt-1.5 text-xs font-semibold text-[var(--accent-light)] underline hover:opacity-80"
+                    >
+                      {resendMutation.isPending ? 'Sending...' : 'Resend verification email'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <Input
+                id="login-email"
+                type="text"
+                label="Email, username, or phone"
+                value={form.identifier}
+                onChange={set('identifier')}
+                placeholder="you@example.com or @username"
+                icon={<Mail size={16} />}
+                autoComplete="username"
                 required
               />
-            </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="login-password"
+                    className="text-[13px] font-medium text-[var(--text-secondary)]"
+                  >
+                    Password
+                  </label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-semibold text-[var(--accent-light)] hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                <PasswordField
+                  id="login-password"
+                  value={form.password}
+                  onChange={set('password')}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  required
+                />
+              </div>
+
+              <Button
+                id="login-submit"
+                type="submit"
+                size="lg"
+                className="w-full mt-2"
+                loading={loginMutation.isPending}
+                disabled={!isValid}
+              >
+                Sign In
+              </Button>
+            </form>
+
+            <p className="mt-6 text-center text-sm text-[var(--text-secondary)]">
+              Don&apos;t have an account?{' '}
+              <Link
+                to="/signup"
+                className="font-semibold text-[var(--accent-light)] hover:underline"
+              >
+                Create account
+              </Link>
+            </p>
           </div>
-
-          <button
-            id="login-submit"
-            type="submit"
-            className="btn-primary"
-            disabled={!isValid || loginMutation.isPending}
-            style={{ marginTop: 6 }}
-          >
-            {loginMutation.isPending ? 'Logging in…' : 'Login'}
-          </button>
-        </form>
-
-        {/* Divider */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
-          <div className="divider" />
-          <span style={{ fontSize: 12, color: 'var(--color-text-muted)', flexShrink: 0, userSelect: 'none' }}>or</span>
-          <div className="divider" />
         </div>
-
-        {/* Footer */}
-        <p style={{ textAlign: 'center', fontSize: 14, color: 'var(--color-text-secondary)', margin: 0 }}>
-          Don't have an account?{' '}
-          <Link
-            to="/signup"
-            style={{ fontWeight: 600, color: 'var(--color-accent-light)' }}
-          >
-            Register
-          </Link>
-        </p>
       </div>
     </div>
   );

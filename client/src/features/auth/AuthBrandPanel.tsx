@@ -1,119 +1,60 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
+
+import { MessageSquare, ShieldCheck, PhoneCall, Zap } from 'lucide-react';
 
 export function AuthBrandPanel() {
   return (
-    <div
-      className="hidden lg:flex flex-col w-[480px] flex-shrink-0 p-12 relative overflow-hidden"
-      style={{
-        background: 'var(--color-bg-secondary)',
-        borderRight: '1px solid var(--color-border)',
-        isolation: 'isolate',
-      }}
-    >
-      {/* Background Effects — z-0, isolated so they don't bleed */}
-      <div className="absolute inset-0 -z-10 pointer-events-none">
-        <div
-          className="absolute animate-float"
-          style={{
-            top: '-20%',
-            left: '-20%',
-            width: '140%',
-            height: '140%',
-            background:
-              'radial-gradient(ellipse at center, rgba(109,40,217,0.15) 0%, transparent 60%)',
-          }}
-        />
-        <div
-          className="absolute"
-          style={{
-            bottom: '-10%',
-            right: '-10%',
-            width: '80%',
-            height: '80%',
-            background:
-              'radial-gradient(circle at center, rgba(139,92,246,0.12) 0%, transparent 70%)',
-            animation: 'pulse-ring 6s ease-in-out infinite',
-          }}
-        />
+    <div className="hidden lg:flex flex-col justify-between w-[440px] xl:w-[480px] shrink-0 p-12 relative overflow-hidden bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)]">
+      {/* Subtle radial glow */}
+      <div
+        className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full opacity-25 blur-3xl"
+        style={{ background: 'var(--accent)' }}
+      />
+      <div
+        className="pointer-events-none absolute -bottom-24 -right-24 w-80 h-80 rounded-full opacity-15 blur-3xl"
+        style={{ background: 'var(--accent-light)' }}
+      />
+
+      <div className="relative z-10 flex items-center gap-3">
+        <img src="/blurz-logo.png" alt="Blurz" className="w-12 h-12 object-contain" />
+        <span className="text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+          Blurz
+        </span>
       </div>
 
-      {/* Content — vertically centered, full height */}
-      <div className="flex flex-col justify-center flex-1 min-h-0">
-        {/* Logo */}
-        <div className="flex items-center gap-3 mb-10">
-          <div
-            className="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0"
-            style={{
-              background: 'linear-gradient(135deg, #6d28d9, #8b5cf6)',
-              boxShadow: '0 4px 24px rgba(109,40,217,0.4)',
-            }}
-          >
-            <img
-              src="/blurz-logo.png"
-              alt="Blurz"
-              className="w-9 h-9 object-contain"
-            />
-          </div>
-          <span
-            className="text-xl font-bold tracking-tight"
-            style={{ color: 'var(--color-text-primary)' }}
-          >
-            Blurz
-          </span>
-        </div>
-
-        {/* Headline */}
-        <h2
-          className="text-4xl font-extrabold leading-tight tracking-tight mb-4"
-          style={{
-            background: 'linear-gradient(135deg, #ffffff 0%, #c4b5fd 60%, #8b5cf6 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}
-        >
-          Connect with<br />everyone, anywhere.
+      <div className="relative z-10 space-y-6 my-auto">
+        <h2 className="text-4xl font-extrabold leading-tight tracking-tight text-[var(--text-primary)]">
+          Fast, reliable messaging built for every day.
         </h2>
-
-        <p
-          className="text-[15px] leading-relaxed mb-10"
-          style={{ color: 'var(--color-text-secondary)', maxWidth: '320px' }}
-        >
-          Real-time messaging with a modern interface, secure connections, and
-          blazing fast performance.
+        <p className="text-[15px] leading-relaxed text-[var(--text-secondary)]">
+          Stay synced seamlessly across desktop and mobile with real-time delivery, groups, rich media, and crystal-clear calls.
         </p>
 
-        {/* Feature Pills */}
-        <div className="flex flex-col gap-3">
+        <div className="space-y-3 pt-2">
           {[
-            { icon: '⚡', text: 'Lightning fast messaging' },
-            { icon: '🎨', text: 'Beautiful dynamic design' },
-            { icon: '🔒', text: 'Secure & private' },
-          ].map((feat, i) => (
+            { icon: Zap, text: 'Instant multi-device sync & offline queue' },
+            { icon: ShieldCheck, text: 'Stay signed in securely with HttpOnly sessions' },
+            { icon: MessageSquare, text: 'Groups, replies, reactions, and media sharing' },
+            { icon: PhoneCall, text: 'Direct WebRTC voice & video calling' },
+          ].map((item, i) => (
             <div
               key={i}
-              className={`flex items-center gap-3 px-4 py-3 rounded-2xl w-fit animate-fade-in stagger-${i + 1}`}
-              style={{
-                background: 'var(--color-bg-glass)',
-                border: '1px solid var(--color-border)',
-              }}
+              className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
             >
-              <span className="text-base leading-none">{feat.icon}</span>
-              <span
-                className="text-[13px] font-medium"
-                style={{ color: 'var(--color-text-primary)' }}
-              >
-                {feat.text}
-              </span>
+              <div className="w-8 h-8 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-light)] flex items-center justify-center shrink-0">
+                <item.icon size={16} />
+              </div>
+              <span className="text-sm font-medium text-[var(--text-primary)]">{item.text}</span>
             </div>
           ))}
         </div>
       </div>
+
+      <p className="relative z-10 text-xs text-[var(--text-muted)]">
+        © {new Date().getFullYear()} Blurz Chat
+      </p>
     </div>
   );
 }

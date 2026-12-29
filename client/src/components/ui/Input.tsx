@@ -1,19 +1,15 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-import { forwardRef } from 'react';
-import type { InputHTMLAttributes } from 'react';
+import { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
   hint?: string;
-  icon?: React.ReactNode;
-  rightIcon?: React.ReactNode;
+  icon?: ReactNode;
+  rightIcon?: ReactNode;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
@@ -21,71 +17,55 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div className="flex flex-col gap-1.5 w-full">
         {label && (
           <label
             htmlFor={inputId}
-            style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)' }}
+            className="text-[13px] font-medium text-[var(--text-secondary)]"
           >
             {label}
           </label>
         )}
 
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+        <div className="relative flex items-center">
           {icon && (
-            <div
-              style={{
-                position: 'absolute',
-                left: 12,
-                display: 'flex',
-                alignItems: 'center',
-                color: 'var(--color-text-muted)',
-                pointerEvents: 'none',
-              }}
-            >
+            <span className="absolute left-3.5 text-[var(--text-muted)] pointer-events-none flex items-center">
               {icon}
-            </div>
+            </span>
           )}
 
           <input
             ref={ref}
             id={inputId}
-            className={`input-field ${className}`}
-            style={{
-              paddingLeft: icon ? 38 : 14,
-              paddingRight: rightIcon ? 38 : 14,
-              borderColor: error ? 'var(--color-danger)' : undefined,
-            }}
+            className={[
+              'w-full h-11 rounded-xl text-sm bg-[var(--bg-input)] text-[var(--text-primary)]',
+              'placeholder:text-[var(--text-muted)] transition-all duration-150',
+              'border focus:outline-none focus:ring-2',
+              error
+                ? 'border-red-500/60 focus:border-red-500 focus:ring-red-500/20'
+                : 'border-[var(--border-subtle)] focus:border-[var(--accent)] focus:ring-[var(--accent-ring)]',
+              icon ? 'pl-10' : 'pl-3.5',
+              rightIcon ? 'pr-11' : 'pr-3.5',
+              'disabled:opacity-55 disabled:cursor-not-allowed',
+              className,
+            ].join(' ')}
             {...props}
           />
 
           {rightIcon && (
-            <div
-              style={{
-                position: 'absolute',
-                right: 12,
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              {rightIcon}
-            </div>
+            <div className="absolute right-2.5 flex items-center">{rightIcon}</div>
           )}
         </div>
 
         {error && (
-          <p style={{ fontSize: 12, color: 'var(--color-danger)', margin: 0, display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span>⚠</span> {error}
-          </p>
+          <p className="text-xs text-[var(--danger)] flex items-center gap-1">{error}</p>
         )}
         {hint && !error && (
-          <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: 0 }}>
-            {hint}
-          </p>
+          <p className="text-xs text-[var(--text-muted)]">{hint}</p>
         )}
       </div>
     );
-  }
+  },
 );
 
 Input.displayName = 'Input';

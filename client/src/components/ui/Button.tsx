@@ -1,72 +1,50 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-import { forwardRef } from 'react';
-import type { ButtonHTMLAttributes } from 'react';
+import { forwardRef, type ButtonHTMLAttributes } from 'react';
+import { Loader2 } from 'lucide-react';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'ghost' | 'outline' | 'danger';
-  size?: 'sm' | 'md' | 'lg';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline';
+  size?: 'sm' | 'md' | 'lg' | 'icon';
   loading?: boolean;
 }
 
+const VARIANT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> = {
+  primary:
+    'bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] shadow-sm active:scale-[0.99]',
+  secondary:
+    'bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-active)] border border-[var(--border-subtle)]',
+  outline:
+    'bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-strong)]',
+  ghost:
+    'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]',
+  danger:
+    'bg-[var(--danger)] text-white hover:brightness-110 shadow-sm active:scale-[0.99]',
+};
+
+const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {
+  sm: 'h-9 px-3.5 text-xs rounded-lg gap-1.5',
+  md: 'h-10 px-4 text-sm rounded-xl gap-2',
+  lg: 'h-11 px-5 text-sm rounded-xl gap-2',
+  icon: 'h-9 w-9 p-0 rounded-full',
+};
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ variant = 'primary', size = 'md', loading, children, className = '', disabled, ...props }, ref) => {
-    
-    // Base styles using CSS classes from index.css or simple objects
-    const isPrimary = variant === 'primary';
-    const isGhost = variant === 'ghost';
-    const isOutline = variant === 'outline';
-    const isDanger = variant === 'danger';
-
-    const buttonClass = isPrimary ? 'btn-primary' : 'btn-base';
-
-    const styles: React.CSSProperties = {
-      height: size === 'sm' ? 32 : size === 'md' ? 40 : 48,
-      padding: size === 'sm' ? '0 12px' : size === 'md' ? '0 16px' : '0 24px',
-      fontSize: size === 'sm' ? 12 : 14,
-      borderRadius: 10,
-      display: 'inline-flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-      fontWeight: 600,
-      cursor: (disabled || loading) ? 'not-allowed' : 'pointer',
-      opacity: (disabled || loading) ? 0.6 : 1,
-      transition: 'all 0.15s ease',
-      border: isOutline ? '1px solid var(--color-border)' : 'none',
-      background: isPrimary ? 'var(--color-accent)' : isGhost ? 'transparent' : isOutline ? 'transparent' : isDanger ? 'rgba(239, 68, 68, 0.1)' : 'var(--color-bg-input)',
-      color: isPrimary ? '#fff' : isDanger ? 'var(--color-danger)' : 'var(--color-text-primary)',
-    };
-
+  ({ variant = 'primary', size = 'md', loading = false, disabled, className = '', children, ...props }, ref) => {
     return (
       <button
         ref={ref}
         disabled={disabled || loading}
-        className={`${className} ${isPrimary ? 'btn-primary' : ''}`}
-        style={styles}
+        className={`inline-flex items-center justify-center font-semibold transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
         {...props}
       >
-        {loading && (
-          <div
-            className="animate-spin"
-            style={{
-              width: 14,
-              height: 14,
-              borderRadius: '50%',
-              border: '2px solid currentColor',
-              borderTopColor: 'transparent',
-            }}
-          />
-        )}
+        {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
         {children}
       </button>
     );
-  }
+  },
 );
 
 Button.displayName = 'Button';

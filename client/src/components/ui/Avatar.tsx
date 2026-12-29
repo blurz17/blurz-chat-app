@@ -1,126 +1,98 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
+
+import { useState, useEffect } from 'react';
+import { Users } from 'lucide-react';
+import { MEDIA_URL } from '../../lib/constants';
 
 interface AvatarProps {
   src?: string | null;
   name?: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-  className?: string;
-  onClick?: () => void;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   showOnline?: boolean;
+  isGroup?: boolean;
+  className?: string;
 }
 
-const sizeInPx = {
-  xs: 24,
-  sm: 32,
-  md: 40,
-  lg: 56,
-  xl: 80,
+const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, { box: string; text: string; dot: string }> = {
+  xs: { box: 'w-7 h-7', text: 'text-[11px]', dot: 'w-2 h-2 border' },
+  sm: { box: 'w-9 h-9', text: 'text-xs', dot: 'w-2.5 h-2.5 border-2' },
+  md: { box: 'w-11 h-11', text: 'text-sm', dot: 'w-3 h-3 border-2' },
+  lg: { box: 'w-13 h-13', text: 'text-base', dot: 'w-3.5 h-3.5 border-2' },
+  xl: { box: 'w-20 h-20', text: 'text-2xl', dot: 'w-4 h-4 border-2' },
+  '2xl': { box: 'w-24 h-24', text: 'text-3xl', dot: 'w-4.5 h-4.5 border-2' },
 };
 
-const fontSizeMap = {
-  xs: '9px',
-  sm: '11px',
-  md: '13px',
-  lg: '18px',
-  xl: '26px',
-};
+const GRADIENTS = [
+  'from-violet-600 to-indigo-500',
+  'from-sky-500 to-blue-600',
+  'from-emerald-500 to-teal-600',
+  'from-rose-500 to-pink-600',
+  'from-amber-500 to-orange-600',
+  'from-fuchsia-600 to-purple-600',
+];
+
+function hashName(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
 
 function getInitials(name?: string): string {
   if (!name?.trim()) return '?';
-  return name
-    .trim()
-    .split(/\s+/)
-    .map((w) => w[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function nameToGradient(name?: string): [string, string] {
-  if (!name) return ['#4c1d95', '#6d28d9'];
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+export function resolveAvatarSrc(src?: string | null): string | null {
+  if (!src) return null;
+  if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('data:') || src.startsWith('blob:')) {
+    return src;
   }
-  const hue = Math.abs(hash) % 360;
-  return [
-    `hsl(${hue}, 60%, 22%)`,
-    `hsl(${(hue + 30) % 360}, 65%, 35%)`,
-  ];
+  return `${MEDIA_URL.replace(/\/$/, '')}/${src.replace(/^\//, '')}`;
 }
 
-export function Avatar({ src, name, size = 'md', className = '', onClick, showOnline = false }: AvatarProps) {
-  const [from, to] = nameToGradient(name);
-  const px = sizeInPx[size];
-  const fontSize = fontSizeMap[size];
+export function Avatar({
+  src,
+  name,
+  size = 'md',
+  showOnline = false,
+  isGroup = false,
+  className = '',
+}: AvatarProps) {
+  const [imgError, setImgError] = useState(false);
+  const resolved = resolveAvatarSrc(src);
 
-  const containerStyle: React.CSSProperties = {
-    width: px,
-    height: px,
-    borderRadius: '50%',
-    flexShrink: 0,
-    position: 'relative',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: onClick ? 'pointer' : 'default',
-    overflow: 'visible',
-    border: '1px solid var(--color-border)',
-  };
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
 
-  const inner = src ? (
-    <img
-      src={src}
-      alt={name || 'Avatar'}
-      onClick={onClick}
-      style={{
-        width: '100%',
-        height: '100%',
-        borderRadius: '50%',
-        objectFit: 'cover',
-      }}
-    />
-  ) : (
-    <div
-      onClick={onClick}
-      style={{
-        width: '100%',
-        height: '100%',
-        borderRadius: '50%',
-        background: `linear-gradient(135deg, ${from}, ${to})`,
-        fontSize: fontSize,
-        color: '#fff',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontWeight: 600,
-      }}
-    >
-      {getInitials(name)}
-    </div>
-  );
+  const dims = SIZE_CLASSES[size];
+  const gradient = GRADIENTS[hashName(name || 'blurz') % GRADIENTS.length];
 
   return (
-    <div style={containerStyle} className={className}>
-      {inner}
-      {showOnline && (
+    <div className={`relative inline-flex shrink-0 select-none ${className}`}>
+      {resolved && !imgError ? (
+        <img
+          src={resolved}
+          alt={name || 'Avatar'}
+          onError={() => setImgError(true)}
+          className={`${dims.box} rounded-full object-cover ring-1 ring-[var(--border-subtle)]`}
+        />
+      ) : (
+        <div
+          className={`${dims.box} ${dims.text} rounded-full bg-gradient-to-br ${gradient} flex items-center justify-center font-semibold text-white shadow-sm`}
+        >
+          {isGroup && !name ? <Users className="w-1/2 h-1/2" /> : getInitials(name)}
+        </div>
+      )}
+
+      {showOnline && !isGroup && (
         <span
-          style={{
-            position: 'absolute',
-            bottom: size === 'xs' ? 0 : 1,
-            right: size === 'xs' ? 0 : 1,
-            width: size === 'xl' ? 14 : size === 'lg' ? 12 : 10,
-            height: size === 'xl' ? 14 : size === 'lg' ? 12 : 10,
-            background: 'var(--color-success)',
-            borderRadius: '50%',
-            border: '2px solid var(--color-bg-primary)',
-          }}
+          aria-label="Online"
+          className={`absolute bottom-0 right-0 ${dims.dot} rounded-full bg-[var(--success)] border-[var(--bg-sidebar)]`}
         />
       )}
     </div>

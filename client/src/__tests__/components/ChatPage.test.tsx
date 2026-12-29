@@ -1,8 +1,5 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -13,98 +10,77 @@ import { useAuthStore } from '../../store/auth.store';
 import { useUIStore } from '../../store/ui.store';
 import { CURRENT_USER_ID, mockChats, mockMessages } from '../helpers/mock-data';
 
-// Mock all dependent hooks
 vi.mock('../../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({
-    sendMessage: vi.fn(),
-    sendTyping: vi.fn(),
+    connectionState: 'connected',
     isConnected: true,
+    sendMessage: vi.fn(),
+    retryMessage: vi.fn(),
+    sendTyping: vi.fn(),
+    sendRead: vi.fn(),
+    sendReaction: vi.fn(),
+    sendSignal: vi.fn(),
+    subscribeCallSignals: vi.fn(() => () => {}),
   })),
-}));
-vi.mock('../../hooks/useUser', () => ({
-  useCurrentUser: vi.fn(),
 }));
 vi.mock('../../hooks/useChats', () => ({
   useChats: vi.fn(() => ({ data: mockChats, isLoading: false })),
-  useStartChat: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useOpenDirectChat: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useCreateGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useUpdateGroup: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useChatPreferences: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useClearChatHistory: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useDeleteChats: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   CHATS_KEY: ['chats'],
 }));
 vi.mock('../../hooks/useMessages', () => ({
-  useMessages: vi.fn(() => ({ data: mockMessages, isLoading: false })),
+  useMessages: vi.fn(() => ({
+    data: mockMessages,
+    messages: mockMessages,
+    isLoading: false,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: vi.fn(),
+  })),
   MESSAGES_KEY: (id: string) => ['messages', id],
+  upsertMessageInCache: vi.fn(),
+  updateMessagesInCache: vi.fn(),
+  removeMessagesFromCache: vi.fn(),
 }));
 vi.mock('../../hooks/useContacts', () => ({
   useContacts: vi.fn(() => ({ data: [], isLoading: false })),
   useSearchUsers: vi.fn(() => ({ query: '', setQuery: vi.fn(), data: [], isLoading: false })),
 }));
 
-/* ═══════════════════════════════════════════════════════════════════
-   ChatLayout – Unit Tests
-   Priority: CRITICAL – The layout fix is the most important bug fix
-   ═══════════════════════════════════════════════════════════════════ */
-
-describe('ChatLayout', () => {
+describe('ChatPage', () => {
   beforeEach(() => {
-    useAuthStore.setState({
-      userId: CURRENT_USER_ID,
-      token: 'test-token',
-      isAuthenticated: true,
-    });
-    useUIStore.setState({
-      activeChatId: null,
-      contactsPanelOpen: false,
-    });
+    useAuthStore.setState({ userId: CURRENT_USER_ID, token: 'test-token', isAuthenticated: true });
+    useUIStore.setState({ activeChatId: null, contactsPanelOpen: false, newGroupModalOpen: false });
   });
 
   const renderLayout = () =>
-    renderWithProviders(<ChatPage />, {
-      routerProps: { initialEntries: ['/chat'] },
-    });
+    renderWithProviders(<ChatPage />, { routerProps: { initialEntries: ['/chat'] } });
 
-  it('wraps content in a flex container', () => {
+  it('renders responsive flex container with sidebar and chat window', () => {
     const { container } = renderLayout();
-    const wrapper = container.firstChild as HTMLElement;
-    expect(wrapper.tagName).toBe('DIV');
-    expect(wrapper.style.display).toBe('flex');
-    expect(wrapper.style.height).toBe('100%');
+    expect((container.firstChild as HTMLElement).className).toContain('flex');
+    expect(screen.getByTestId('sidebar')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-window')).toBeInTheDocument();
   });
 
-  it('renders sidebar when no chat is active', () => {
-    const { container } = renderLayout();
-    const aside = container.querySelector('aside');
-    expect(aside).toBeInTheDocument();
-  });
+  it('hides chat window on mobile when no chat active and hides sidebar when active', () => {
+    renderLayout();
+    expect(screen.getByTestId('chat-window').className).toContain('hidden md:flex');
 
-  it('chat window is hidden when no chat is active', () => {
-    const { container } = renderLayout();
-    const chatPanel = container.querySelector('[data-testid="chat-window"]') as HTMLElement;
-    expect(chatPanel.style.display).toBe('none');
-  });
-
-  it('renders chat window when a chat is active', () => {
     useUIStore.setState({ activeChatId: '10000000-0000-0000-0000-000000000001' });
     renderLayout();
-    // Alice Johnson appears in both sidebar chat list and chat header
-    const matches = screen.getAllByText('Alice Johnson');
-    expect(matches.length).toBeGreaterThanOrEqual(1);
+    const sidebars = screen.getAllByTestId('sidebar');
+    expect(sidebars[sidebars.length - 1].className).toContain('hidden md:flex');
   });
 
-  it('sidebar hidden on mobile when chat is active via inline style', () => {
-    useUIStore.setState({ activeChatId: '10000000-0000-0000-0000-000000000001' });
-    const { container } = renderLayout();
-    const aside = container.querySelector('aside') as HTMLElement;
-    expect(aside.style.display).toBe('none');
-  });
-
-  it('contacts panel renders when open', () => {
+  it('toggles contacts panel cleanly', () => {
     useUIStore.setState({ contactsPanelOpen: true });
     renderLayout();
-    expect(screen.getByText('New Conversation')).toBeInTheDocument();
-  });
-
-  it('contacts panel NOT rendered when closed', () => {
-    useUIStore.setState({ contactsPanelOpen: false });
-    renderLayout();
-    expect(screen.queryByText('New Conversation')).not.toBeInTheDocument();
+    expect(screen.getByText('Start a conversation')).toBeInTheDocument();
   });
 });

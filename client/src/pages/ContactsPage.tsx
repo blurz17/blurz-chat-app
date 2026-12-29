@@ -1,132 +1,119 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-import { Search, MessageCircle } from 'lucide-react';
-import { useSearchUsers } from '../hooks/useContacts';
-import { useStartChat } from '../hooks/useChats';
+import { Search, MessageCircle, Users } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { useSearchUsers } from '../hooks/useContacts';
+import { useOpenDirectChat } from '../hooks/useChats';
+import { useUIStore } from '../store/ui.store';
 import { Avatar } from '../components/ui/Avatar';
 import { SearchBar } from '../components/ui/SearchBar';
+import { Button } from '../components/ui/Button';
 
 export default function ContactsPage() {
   const navigate = useNavigate();
   const { query, setQuery, data: searchResults, isLoading } = useSearchUsers();
-  const startChatMutation = useStartChat();
+  const openDirectChat = useOpenDirectChat();
+  const setNewGroupModalOpen = useUIStore((s) => s.setNewGroupModalOpen);
 
-  const handleStartChat = (userId: string, name: string) => {
-    startChatMutation.mutate(
-      { recipientId: userId, message: '👋' },
-      {
-        onSuccess: () => {
-          navigate('/chat');
-        },
-      },
-    );
+  const handleOpenChat = (userId: string) => {
+    openDirectChat.mutate(userId, {
+      onSuccess: (chat) => navigate(`/chat/${chat.id}`),
+    });
   };
 
   return (
-    <div className="flex flex-col h-full overflow-hidden" style={{ background: 'var(--color-bg-main)' }}>
-      {/* ── Consistent 60px page header ────────────────────────── */}
-      <header
-        className="flex items-center justify-between px-5 h-[60px] flex-shrink-0 border-b"
-        style={{
-          background: 'var(--color-bg-panel)',
-          borderColor: 'var(--color-border)',
-        }}
-      >
+    <div className="flex flex-col h-full bg-[var(--bg-app)] overflow-hidden">
+      <header className="flex items-center justify-between px-6 h-16 shrink-0 bg-[var(--bg-sidebar)] border-b border-[var(--border-subtle)]">
         <div>
-          <h1 className="text-[17px] font-bold" style={{ color: 'var(--color-text-primary)' }}>Contacts</h1>
+          <h1 className="text-lg font-bold text-[var(--text-primary)]">Contacts</h1>
+          <p className="text-xs text-[var(--text-secondary)] hidden sm:block">
+            Search by name, @username, or phone number
+          </p>
         </div>
+        <Button
+          size="sm"
+          onClick={() => {
+            navigate('/chat');
+            setNewGroupModalOpen(true);
+          }}
+        >
+          <Users size={15} /> New Group
+        </Button>
       </header>
 
-      {/* ── Search bar (same height as chat sidebar search) ──── */}
-      <div className="px-3 py-2 flex-shrink-0" style={{ background: 'var(--color-bg-panel)', borderBottom: '1px solid var(--color-border)' }}>
-        <SearchBar
-          value={query}
-          onChange={setQuery}
-          placeholder="Search by name or username..."
-          autoFocus
-        />
+      <div className="px-6 py-3.5 bg-[var(--bg-sidebar)] border-b border-[var(--border-subtle)] shrink-0">
+        <div className="max-w-3xl mx-auto">
+          <SearchBar
+            value={query}
+            onChange={setQuery}
+            placeholder="Search people by name, @username, or phone…"
+            autoFocus
+          />
+        </div>
       </div>
 
-      {/* ── Results area (scrollable) ─────────────────────────── */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="w-full max-w-4xl mx-auto p-2">
-          {/* Initial state - no search yet */}
-          {query.length < 2 && (
-            <div className="p-12 text-center flex flex-col items-center animate-fade-in" style={{ color: 'var(--color-text-muted)' }}>
-              <div
-                className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
-                style={{
-                  background: 'var(--color-bg-active)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <Search size={28} style={{ color: 'var(--color-accent)', opacity: 0.6 }} />
+      <div className="flex-1 overflow-y-auto p-6">
+        <div className="max-w-3xl mx-auto">
+          {query.trim().length < 2 && (
+            <div className="flex flex-col items-center justify-center py-20 text-center animate-fade-in">
+              <div className="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-light)] flex items-center justify-center mb-4">
+                <Search size={28} />
               </div>
-              <p className="text-[15px] font-semibold mb-1" style={{ color: 'var(--color-text-primary)' }}>Find people</p>
-              <p className="text-[13px]" style={{ color: 'var(--color-text-muted)' }}>Type at least 2 characters to search</p>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Find people on Blurz</h2>
+              <p className="text-sm text-[var(--text-secondary)] mt-1 max-w-xs">
+                Type at least 2 characters to search by full name, username, or phone number.
+              </p>
             </div>
           )}
 
-          {/* Loading */}
-          {query.length >= 2 && isLoading && (
-            <div className="p-6 text-center animate-fade-in" style={{ color: 'var(--color-text-muted)' }}>
-              <div
-                className="w-8 h-8 rounded-full border-2 animate-spin mx-auto mb-3"
-                style={{ borderColor: 'var(--color-accent)', borderTopColor: 'transparent' }}
-              />
-              <p className="text-[13px]">Searching...</p>
+          {query.trim().length >= 2 && isLoading && (
+            <div className="flex flex-col items-center py-16 text-[var(--text-secondary)]">
+              <div className="w-8 h-8 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin mb-3" />
+              <p className="text-sm">Searching…</p>
             </div>
           )}
 
-          {/* No results */}
-          {query.length >= 2 && !isLoading && searchResults && searchResults.length === 0 && (
-            <div className="p-12 text-center flex flex-col items-center animate-fade-in" style={{ color: 'var(--color-text-muted)' }}>
-              <Search size={48} className="mb-4 opacity-20" />
-              <p className="text-[15px] font-semibold mb-1" style={{ color: 'var(--color-text-primary)' }}>No users found</p>
-              <p className="text-[13px]">Try a different name or username</p>
+          {query.trim().length >= 2 && !isLoading && searchResults?.length === 0 && (
+            <div className="flex flex-col items-center py-20 text-center animate-fade-in">
+              <Search size={42} className="text-[var(--text-muted)] opacity-40 mb-3" />
+              <p className="text-base font-semibold text-[var(--text-primary)]">No users found</p>
+              <p className="text-sm text-[var(--text-secondary)] mt-1">
+                Try searching with a different name, username, or phone number.
+              </p>
             </div>
           )}
 
-          {/* Results */}
-          {query.length >= 2 && !isLoading && searchResults && searchResults.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-1 p-2 animate-fade-in">
-              {searchResults.map(user => (
-                <button
-                  key={user.id}
-                  onClick={() => handleStartChat(user.id, `${user.first_name} ${user.last_name}`)}
-                  disabled={startChatMutation.isPending}
-                  className="flex items-center gap-4 p-4 rounded-xl transition-all duration-150 cursor-pointer group text-left w-full"
-                  style={{ border: '1px solid transparent' }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'var(--color-bg-hover)';
-                    e.currentTarget.style.borderColor = 'var(--color-border)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent';
-                    e.currentTarget.style.borderColor = 'transparent';
-                  }}
-                >
-                  <Avatar src={user.profile_url} name={`${user.first_name} ${user.last_name}`} size="lg" />
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-[15px] font-bold truncate" style={{ color: 'var(--color-text-primary)' }}>
-                      {user.first_name} {user.last_name}
-                    </h3>
-                    <p className="text-[13px] truncate" style={{ color: 'var(--color-text-secondary)' }}>@{user.username}</p>
-                  </div>
-                  <div
-                    className="w-9 h-9 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all flex-shrink-0"
-                    style={{ background: 'var(--color-accent-muted)' }}
+          {query.trim().length >= 2 && !isLoading && searchResults && searchResults.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 animate-fade-in">
+              {searchResults.map((user) => {
+                const fullName = `${user.first_name} ${user.last_name}`.trim();
+                return (
+                  <button
+                    key={user.id}
+                    onClick={() => handleOpenChat(user.id)}
+                    disabled={openDirectChat.isPending}
+                    className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent)] hover:bg-[var(--bg-hover)] transition-all text-left group"
                   >
-                    <MessageCircle size={16} style={{ color: 'var(--color-accent-light)' }} />
-                  </div>
-                </button>
-              ))}
+                    <Avatar src={user.profile_url} name={fullName} size="md" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                        {fullName}
+                      </p>
+                      <p className="text-xs text-[var(--text-secondary)] truncate">
+                        @{user.username}
+                      </p>
+                      {user.bio && (
+                        <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">{user.bio}</p>
+                      )}
+                    </div>
+                    <div className="w-9 h-9 rounded-full bg-[var(--accent-soft)] text-[var(--accent-light)] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                      <MessageCircle size={16} />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

@@ -1,45 +1,58 @@
 # Copyright (c) 2026 Blurz
-# 
+#
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
+import logging
 from redis.asyncio import Redis
-from redis.exceptions import ConnectionError
+from redis.exceptions import RedisError
 from .config import config
 
-# Create Redis client for token blacklist (auth)
-Token_Blacklist = Redis.from_url(config.Redis_Url, decode_responses=True)
+logger = logging.getLogger(__name__)
 
-# Create Redis client for Pub/Sub + presence (separate from blacklist)
-PubSub_Redis = Redis.from_url(config.Redis_Url, decode_responses=True)
+_REDIS_KWARGS = dict(
+    decode_responses=True,
+    socket_keepalive=True,
+    socket_connect_timeout=10,
+    socket_timeout=30,
+    health_check_interval=30,
+    retry_on_timeout=True,
+)
 
-# Async function to check Redis connection
-async def check_redis_connection():
+# Redis client for auth/session/ticket operations
+Token_Blacklist = Redis.from_url(config.Redis_Url, **_REDIS_KWARGS)
+
+# Separate Redis client for Pub/Sub + presence (blocking pubsub sockets shouldn't share with commands)
+PubSub_Redis = Redis.from_url(config.Redis_Url, **_REDIS_KWARGS)
+
+
+async def check_redis_connection() -> bool:
     try:
-        await Token_Blacklist.ping(timeout=60)
-        print('✓ Redis is working')
+        await Token_Blacklist.ping()
+        logger.info("Redis connection healthy")
         return True
-    except ConnectionError as e:
-        print(f'✗ Redis is not working: {e}')
+    except RedisError as e:
+        logger.warning("Redis connection check failed: %s", e)
         return False
 
-# Add to blacklist with error handling
-async def add_to_blacklist(jti: str, exp=1800):
+
+async def add_to_blacklist(jti: str, exp: int = 1800) -> bool:
     try:
-        result = await Token_Blacklist.set(name=jti, value='1', ex=exp)
-        if result:
-            print(f'✓ Token blacklisted: {jti}')
-        return result
-    except ConnectionError as e:
-        print(f'✗ Redis error in add_to_blacklist: {e}')
+        result = await Token_Blacklist.set(name=f"bl:{jti}", value="1", ex=exp)
+        return bool(result)
+    except RedisError as e:
+        logger.warning("Redis error in add_to_blacklist: %s", e)
         return False
 
-# Check blacklist with error handling
+
 async def check_blacklist(jti: str) -> bool:
     try:
-        result = await Token_Blacklist.get(name=jti)
-        return result is not None
-    except ConnectionError as e:
-        print(f'✗ Redis error in check_blacklist: {e}')
-        # Return False to allow access when Redis is down (or True to deny)
+        # Check both new prefixed key and legacy unprefixed key for seamless upgrade
+        result = await Token_Blacklist.get(name=f"bl:{jti}")
+        if result is not None:
+            return True
+        legacy = await Token_Blacklist.get(name=jti)
+        return legacy is not None
+    except RedisError as e:
+        logger.warning("Redis error in check_blacklist: %s", e)
         return False

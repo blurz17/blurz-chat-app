@@ -1,70 +1,121 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-import type { ChatListItem } from '../../types/chat.types';
+import type { ChatListItem, Participant } from '../../types/chat.types';
 import type { Message } from '../../types/message.types';
 
-// ── Users ───────────────────────────────────────────────────────────
 export const CURRENT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
-export const mockParticipant = (overrides?: Partial<ChatListItem['participants']>) => ({
+export const mockParticipant = (overrides?: Partial<Participant>): Participant => ({
   user_id: '00000000-0000-0000-0000-000000000002',
+  username: 'alice',
   first_name: 'Alice',
   last_name: 'Johnson',
   profile_url: null,
+  phone: '+1234567890',
+  bio: 'Hey there! I am using Blurz.',
+  role: 'member',
+  is_online: true,
+  last_seen_at: null,
   ...overrides,
 });
 
-// ── Chats ───────────────────────────────────────────────────────────
-export const mockChat = (overrides?: Partial<ChatListItem>): ChatListItem => ({
-  id: '10000000-0000-0000-0000-000000000001',
-  created_at: '2026-05-01T10:00:00Z',
-  participants: mockParticipant(),
-  last_message: {
-    content: 'Hey, how are you?',
-    msg_type: 'text',
-    sender_id: '00000000-0000-0000-0000-000000000002',
-    sent_at: new Date().toISOString(),
-  },
-  ...overrides,
-});
+export const mockChat = (overrides?: Partial<ChatListItem>): ChatListItem => {
+  const partner = overrides?.participants !== undefined ? overrides.participants : mockParticipant();
+  return {
+    id: '10000000-0000-0000-0000-000000000001',
+    is_group: false,
+    name: null,
+    description: null,
+    avatar_url: null,
+    created_by: CURRENT_USER_ID,
+    created_at: '2026-05-01T10:00:00Z',
+    participants: partner,
+    members: partner ? [partner] : [],
+    last_message: {
+      id: '20000000-0000-0000-0000-000000000099',
+      content: 'Hey, how are you?',
+      msg_type: 'text',
+      sender_id: '00000000-0000-0000-0000-000000000002',
+      sent_at: new Date().toISOString(),
+      status: 'delivered',
+    },
+    unread_count: 0,
+    is_pinned: false,
+    is_muted: false,
+    is_archived: false,
+    my_role: 'member',
+    ...overrides,
+  };
+};
 
 export const mockChats: ChatListItem[] = [
   mockChat({
     id: '10000000-0000-0000-0000-000000000001',
-    participants: mockParticipant({ first_name: 'Alice', last_name: 'Johnson' }),
-    last_message: { content: 'Hey there!', msg_type: 'text', sender_id: '00000000-0000-0000-0000-000000000002', sent_at: new Date().toISOString() },
+    participants: mockParticipant({ first_name: 'Alice', last_name: 'Johnson', is_online: true }),
+    last_message: {
+      content: 'Hey there!',
+      msg_type: 'text',
+      sender_id: '00000000-0000-0000-0000-000000000002',
+      sent_at: new Date().toISOString(),
+      status: 'delivered',
+    },
   }),
   mockChat({
     id: '10000000-0000-0000-0000-000000000002',
-    participants: mockParticipant({ user_id: '00000000-0000-0000-0000-000000000003', first_name: 'Bob', last_name: 'Smith' }),
-    last_message: { content: 'See you tomorrow', msg_type: 'text', sender_id: CURRENT_USER_ID, sent_at: '2026-05-06T14:00:00Z' },
+    participants: mockParticipant({
+      user_id: '00000000-0000-0000-0000-000000000003',
+      username: 'bob',
+      first_name: 'Bob',
+      last_name: 'Smith',
+    }),
+    last_message: {
+      content: 'See you tomorrow',
+      msg_type: 'text',
+      sender_id: CURRENT_USER_ID,
+      sent_at: '2026-05-06T14:00:00Z',
+      status: 'read',
+    },
   }),
   mockChat({
     id: '10000000-0000-0000-0000-000000000003',
-    participants: mockParticipant({ user_id: '00000000-0000-0000-0000-000000000004', first_name: 'Charlie', last_name: 'Brown' }),
+    participants: mockParticipant({
+      user_id: '00000000-0000-0000-0000-000000000004',
+      username: 'charlie',
+      first_name: 'Charlie',
+      last_name: 'Brown',
+    }),
     last_message: null,
   }),
   mockChat({
     id: '10000000-0000-0000-0000-000000000004',
-    participants: mockParticipant({ user_id: '00000000-0000-0000-0000-000000000005', first_name: 'Diana', last_name: 'Prince' }),
-    last_message: { content: 'Thanks for the update on the project!', msg_type: 'text', sender_id: '00000000-0000-0000-0000-000000000005', sent_at: '2026-05-01T09:00:00Z' },
+    participants: mockParticipant({
+      user_id: '00000000-0000-0000-0000-000000000005',
+      username: 'diana',
+      first_name: 'Diana',
+      last_name: 'Prince',
+    }),
+    last_message: {
+      content: 'Thanks for the update on the project!',
+      msg_type: 'text',
+      sender_id: '00000000-0000-0000-0000-000000000005',
+      sent_at: '2026-05-01T09:00:00Z',
+      status: 'delivered',
+    },
   }),
 ];
 
-// ── Messages ────────────────────────────────────────────────────────
 export const mockMessage = (overrides?: Partial<Message>): Message => ({
   id: '20000000-0000-0000-0000-000000000001',
   chat_id: '10000000-0000-0000-0000-000000000001',
   sender_id: '00000000-0000-0000-0000-000000000002',
+  sender_name: 'Alice Johnson',
   content: 'Hello!',
   sent_at: '2026-05-07T10:00:00Z',
   msg_type: 'text',
   status: 'read',
+  reactions: [],
   ...overrides,
 });
 
@@ -98,25 +149,3 @@ export const mockMessages: Message[] = [
     status: 'sent',
   }),
 ];
-
-// ── WebSocket payloads ──────────────────────────────────────────────
-export const wsIncomingMessage = (chatId: string, content: string) => ({
-  type: 'message',
-  chat_id: chatId,
-  message_id: crypto.randomUUID(),
-  sender_id: '00000000-0000-0000-0000-000000000002',
-  content,
-  sent_at: new Date().toISOString(),
-});
-
-export const wsTypingPayload = (chatId: string) => ({
-  type: 'typing',
-  chat_id: chatId,
-  user_id: '00000000-0000-0000-0000-000000000002',
-});
-
-export const wsReadPayload = (chatId: string) => ({
-  type: 'read',
-  chat_id: chatId,
-  user_id: '00000000-0000-0000-0000-000000000002',
-});

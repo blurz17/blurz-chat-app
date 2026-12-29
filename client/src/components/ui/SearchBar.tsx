@@ -1,8 +1,5 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
 import { Search as SearchIcon, X } from 'lucide-react';
@@ -12,19 +9,21 @@ interface SearchBarProps {
   onChange: (value: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
+  className?: string;
 }
 
-export function SearchBar({ value, onChange, placeholder = 'Search…', autoFocus }: SearchBarProps) {
+export function SearchBar({
+  value,
+  onChange,
+  placeholder = 'Search…',
+  autoFocus,
+  className = '',
+}: SearchBarProps) {
   return (
-    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+    <div className={`relative flex items-center ${className}`}>
       <SearchIcon
-        size={15}
-        style={{
-          position: 'absolute',
-          left: 12,
-          pointerEvents: 'none',
-          color: 'var(--color-text-muted)',
-        }}
+        size={16}
+        className="absolute left-3.5 text-[var(--text-muted)] pointer-events-none"
       />
       <input
         type="text"
@@ -33,33 +32,14 @@ export function SearchBar({ value, onChange, placeholder = 'Search…', autoFocu
         onChange={(e) => onChange(e.target.value)}
         autoFocus={autoFocus}
         aria-label={placeholder}
-        className="input-field"
-        style={{
-          height: 36,
-          paddingLeft: 38,
-          paddingRight: value ? 36 : 12,
-          fontSize: 13,
-          borderRadius: 18,
-        }}
+        className="w-full h-10 pl-10 pr-9 rounded-full text-sm bg-[var(--bg-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-ring)] transition-all"
       />
       {value && (
         <button
+          type="button"
           onClick={() => onChange('')}
-          style={{
-            position: 'absolute',
-            right: 8,
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            color: 'var(--color-text-muted)',
-          }}
           aria-label="Clear search"
+          className="absolute right-2.5 w-6 h-6 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
         >
           <X size={14} />
         </button>

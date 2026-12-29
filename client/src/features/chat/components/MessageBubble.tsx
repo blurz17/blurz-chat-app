@@ -1,55 +1,98 @@
-import { Check, CheckCheck, Trash2, MoreVertical, Edit2, X as XIcon } from 'lucide-react';
+/*
+ * Copyright (c) 2026 Blurz
+ */
+
 import { useState, useRef, useEffect } from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import {
+  Check,
+  CheckCheck,
+  Clock,
+  AlertCircle,
+  MoreVertical,
+  Reply,
+  SmilePlus,
+  Copy,
+  Forward,
+  Star,
+  Edit2,
+  Trash2,
+  Info,
+  Phone,
+  Ban,
+  CornerUpRight,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
 import type { Message } from '../../../types/message.types';
+import { useUIStore } from '../../../store/ui.store';
+import { Avatar } from '../../../components/ui/Avatar';
+import { formatMessageTime } from '../../../utils/date';
 import ImageBubble from './ImageBubble';
 import VideoBubble from './VideoBubble';
 import AudioBubble from './AudioBubble';
 import FileBubble from './FileBubble';
 
+const QUICK_EMOJIS = ['❤️', '😂', '👍', '😮', '😢', '🙏'];
+
+const SENDER_COLORS = [
+  'text-violet-400',
+  'text-sky-400',
+  'text-emerald-400',
+  'text-amber-400',
+  'text-rose-400',
+  'text-fuchsia-400',
+];
+
+function colorForSender(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return SENDER_COLORS[Math.abs(h) % SENDER_COLORS.length];
+}
+
 interface Props {
   message: Message;
   isMine: boolean;
+  isGroup?: boolean;
   isFirstInGroup?: boolean;
   isLastInGroup?: boolean;
   showAvatar?: boolean;
-  senderName?: string;
-  senderAvatar?: string | null;
-  onDelete?: (messageId: string) => void;
+  onReply?: (msg: Message) => void;
   onEdit?: (messageId: string, newContent: string) => void;
+  onDelete?: (messageId: string, scope: 'everyone' | 'me') => void;
+  onReact?: (messageId: string, emoji: string) => void;
+  onStar?: (messageId: string) => void;
+  onForward?: (msg: Message) => void;
+  onRetry?: (msg: Message) => void;
+  onJumpToMessage?: (messageId: string) => void;
+  onOpenLightbox?: (msg: Message) => void;
+  onShowInfo?: (msg: Message) => void;
 }
 
-function formatTime(dateStr: string) {
-  try {
-    return new Date(dateStr).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
-}
+export default function MessageBubble({
+  message,
+  isMine,
+  isGroup = false,
+  isFirstInGroup = true,
+  isLastInGroup = true,
+  showAvatar = false,
+  onReply,
+  onEdit,
+  onDelete,
+  onReact,
+  onStar,
+  onForward,
+  onRetry,
+  onJumpToMessage,
+  onOpenLightbox,
+  onShowInfo,
+}: Props) {
+  const highlightedMessageId = useUIStore((s) => s.highlightedMessageId);
+  const isHighlighted = highlightedMessageId === message.id;
 
-export default function MessageBubble({ message, isMine, isLastInGroup = true, senderName, onDelete, onEdit }: Props) {
-  const time = formatTime(message.sent_at);
-  const isRead = message.status === 'read';
-  const isDelivered = message.status === 'delivered' || message.status === 'read';
-
-  const [showMenu, setShowMenu] = useState(false);
-  const [menuPos, setMenuPos] = useState({ x: 0, y: 0 });
-  const [isHovering, setIsHovering] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(message.content || '');
-  const menuRef = useRef<HTMLDivElement>(null);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [showReactBar, setShowReactBar] = useState(false);
   const editInputRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (!showMenu) return;
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setShowMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showMenu]);
 
   useEffect(() => {
     if (isEditing && editInputRef.current) {
@@ -58,24 +101,28 @@ export default function MessageBubble({ message, isMine, isLastInGroup = true, s
     }
   }, [isEditing]);
 
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    setMenuPos({ x: e.clientX, y: e.clientY });
-    setShowMenu(true);
-  };
+  // ── System & Call timeline pills ─────────────────────────────────
+  if (message.msg_type === 'system' || message.msg_type === 'call') {
+    return (
+      <div
+        data-msg-id={message.id}
+        className="flex justify-center my-2.5 px-4 select-none"
+      >
+        <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-medium bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] shadow-2xs">
+          {message.msg_type === 'call' && <Phone size={12} className="text-[var(--accent-light)]" />}
+          <span>{message.content}</span>
+          <span className="text-[10px] text-[var(--text-muted)] ml-1">
+            {formatMessageTime(message.sent_at)}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
-  const handleDotsClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const rect = e.currentTarget.getBoundingClientRect();
-    setMenuPos({ x: rect.left, y: rect.bottom + 4 });
-    setShowMenu(true);
-  };
-
-  const handleStartEdit = () => {
-    setShowMenu(false);
-    setEditText(message.content || '');
-    setIsEditing(true);
-  };
+  const time = formatMessageTime(message.sent_at);
+  const isDeleted = Boolean(message.deleted_for_everyone);
+  const isTemp = message.id.startsWith('temp-');
+  const reactions = message.reactions || [];
 
   const handleSaveEdit = () => {
     const trimmed = editText.trim();
@@ -87,34 +134,23 @@ export default function MessageBubble({ message, isMine, isLastInGroup = true, s
     setIsEditing(false);
   };
 
-  const handleCancelEdit = () => {
-    setIsEditing(false);
-    setEditText(message.content || '');
+  const handleCopy = () => {
+    if (!message.content) return;
+    navigator.clipboard.writeText(message.content).then(
+      () => toast.success('Copied to clipboard'),
+      () => toast.error('Copy failed'),
+    );
   };
 
-  const handleEditKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSaveEdit();
-    }
-    if (e.key === 'Escape') {
-      handleCancelEdit();
-    }
-  };
+  const bubbleRadius = isMine
+    ? isLastInGroup
+      ? 'rounded-2xl rounded-br-[4px]'
+      : 'rounded-2xl'
+    : isLastInGroup
+      ? 'rounded-2xl rounded-bl-[4px]'
+      : 'rounded-2xl';
 
-  const startPress = (x: number, y: number) => {
-    timerRef.current = setTimeout(() => {
-      setMenuPos({ x, y });
-      setShowMenu(true);
-    }, 600);
-  };
-
-  const cancelPress = () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
+  const topSpacing = isFirstInGroup ? 'mt-3' : 'mt-1';
 
   return (
     <div
@@ -122,245 +158,442 @@ export default function MessageBubble({ message, isMine, isLastInGroup = true, s
       data-id={message.id}
       data-msg-id={message.id}
       data-mine={isMine ? 'true' : 'false'}
-      style={{
-        display: 'flex',
-        justifyContent: isMine ? 'flex-end' : 'flex-start',
-        padding: '2px 12px',
-        position: 'relative',
-        alignItems: 'center',
-        gap: 4,
-      }}
-      onMouseEnter={() => setIsHovering(true)}
-      onMouseLeave={() => setIsHovering(false)}
+      className={`group flex ${isMine ? 'justify-end' : 'justify-start'} items-end gap-2 px-3 sm:px-6 ${topSpacing} ${
+        isHighlighted ? 'animate-flash-highlight' : ''
+      } animate-msg-pop`}
+      onMouseLeave={() => setShowReactBar(false)}
     >
-      {/* Context Menu */}
-      {showMenu && (
-        <div
-          ref={menuRef}
-          style={{
-            position: 'fixed',
-            left: menuPos.x,
-            top: menuPos.y,
-            zIndex: 1000,
-            background: 'var(--color-bg-panel, var(--chat-header-bg))',
-            border: '1px solid var(--color-border)',
-            borderRadius: 10,
-            padding: '4px 0',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
-            minWidth: 160,
-          }}
-        >
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowMenu(false);
-              onDelete?.(message.id);
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              width: '100%',
-              padding: '10px 14px',
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--color-danger)',
-              fontSize: 13,
-              fontWeight: 500,
-              cursor: 'pointer',
-              textAlign: 'left',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(239,68,68,0.1)')}
-            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-          >
-            <Trash2 size={15} />
-            Delete Message
-          </button>
-          
-          {isMine && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleStartEdit();
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                width: '100%',
-                padding: '10px 14px',
-                border: 'none',
-                background: 'transparent',
-                color: 'var(--color-text-primary, var(--chat-text-1))',
-                fontSize: 13,
-                fontWeight: 500,
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-hover, rgba(139,92,246,0.07))')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-            >
-              <Edit2 size={15} />
-              Edit Message
-            </button>
-          )}
+      {/* Partner avatar on group chats (or last-in-group) */}
+      {!isMine && isGroup && (
+        <div className="w-7 shrink-0 self-end">
+          {showAvatar ? (
+            <Avatar
+              src={message.sender_avatar}
+              name={message.sender_name || 'User'}
+              size="xs"
+            />
+          ) : null}
         </div>
       )}
 
-      {!isMine && isHovering && !isEditing && (
-        <button onClick={handleDotsClick} className="icon-btn" style={{ width: 28, height: 28, flexShrink: 0 }}>
-          <MoreVertical size={16} />
-        </button>
+      {/* Hover Quick Actions (left side of MY bubbles) */}
+      {isMine && !isDeleted && !isEditing && !isTemp && (
+        <div className="relative flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity self-center">
+          {showReactBar && (
+            <div className="absolute bottom-full right-0 mb-1.5 flex items-center gap-0.5 px-2 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-xl z-30 animate-fade-in">
+              {QUICK_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => {
+                    onReact?.(message.id, em);
+                    setShowReactBar(false);
+                  }}
+                  className="w-7 h-7 rounded-full hover:bg-[var(--bg-hover)] hover:scale-125 transition-transform flex items-center justify-center text-base"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowReactBar((v) => !v)}
+            title="React"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          >
+            <SmilePlus size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onReply?.(message)}
+            title="Reply"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          >
+            <Reply size={15} />
+          </button>
+          <MessageContextMenu
+            message={message}
+            isMine={isMine}
+            onReply={onReply}
+            onCopy={handleCopy}
+            onForward={onForward}
+            onStar={onStar}
+            onStartEdit={() => {
+              setEditText(message.content || '');
+              setIsEditing(true);
+            }}
+            onShowInfo={onShowInfo}
+            onDelete={onDelete}
+          />
+        </div>
       )}
 
-      <div
-        className={isMine
-          ? `bubble-mine${isLastInGroup ? ' bubble-tail-mine' : ''}`
-          : `bubble-other${isLastInGroup ? ' bubble-tail-other' : ''}`
-        }
-        onContextMenu={handleContextMenu}
-        onTouchStart={(e) => {
-          const touch = e.touches[0];
-          startPress(touch.clientX, touch.clientY);
-        }}
-        onTouchEnd={cancelPress}
-        onTouchMove={cancelPress}
-        onMouseUp={cancelPress}
-        onMouseLeave={cancelPress}
-        style={{
-          position: 'relative',
-          maxWidth: '75%',
-          padding: '8px 12px',
-          cursor: 'pointer',
-        }}
-      >
-        {/* Sender name (partner messages) */}
-        {!isMine && senderName && (
-          <p style={{ fontSize: 12, fontWeight: 600, marginBottom: 2, color: 'var(--color-accent-light)', margin: '0 0 2px 0' }}>
-            {senderName}
-          </p>
-        )}
+      {/* Main Bubble Column (Bubble + Reactions below) */}
+      <div className={`flex flex-col max-w-[82%] sm:max-w-[68%] ${isMine ? 'items-end' : 'items-start'}`}>
+        <div
+          onDoubleClick={() => {
+            if (!isDeleted && !isEditing && !isTemp) onReply?.(message);
+          }}
+          className={`relative px-3.5 py-2 shadow-xs ${bubbleRadius} ${
+            isMine
+              ? 'bg-[var(--bubble-mine)] text-[var(--bubble-mine-text)]'
+              : 'bg-[var(--bubble-other)] text-[var(--bubble-other-text)] border border-[var(--border-subtle)]'
+          }`}
+        >
+          {/* Sender name in group chats */}
+          {!isMine && isGroup && isFirstInGroup && message.sender_name && (
+            <p className={`text-xs font-bold mb-1 ${colorForSender(message.sender_id)}`}>
+              {message.sender_name}
+            </p>
+          )}
 
-        {/* Content — editable or static */}
-        {isEditing ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 200 }}>
-            <textarea
-              ref={editInputRef}
-              value={editText}
-              onChange={(e) => setEditText(e.target.value)}
-              onKeyDown={handleEditKeyDown}
-              rows={1}
-              style={{
-                fontSize: 14,
-                lineHeight: 1.45,
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-                margin: 0,
-                color: '#fff',
-                background: 'rgba(255,255,255,0.1)',
-                border: '1px solid rgba(255,255,255,0.3)',
-                borderRadius: 6,
-                padding: '4px 8px',
-                outline: 'none',
-                resize: 'none',
-                fontFamily: 'inherit',
-              }}
-            />
-            <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-              <button
-                onClick={handleCancelEdit}
-                style={{
-                  padding: '3px 10px',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  border: '1px solid rgba(255,255,255,0.2)',
-                  background: 'transparent',
-                  color: 'rgba(255,255,255,0.7)',
-                  cursor: 'pointer',
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSaveEdit}
-                style={{
-                  padding: '3px 10px',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  border: 'none',
-                  background: 'rgba(255,255,255,0.2)',
-                  color: '#fff',
-                  cursor: 'pointer',
-                }}
-              >
-                Save
-              </button>
+          {/* Forwarded badge */}
+          {!isDeleted && message.forwarded_from_id && (
+            <div
+              className={`flex items-center gap-1 text-[11px] italic mb-1 ${
+                isMine ? 'text-white/70' : 'text-[var(--text-muted)]'
+              }`}
+            >
+              <CornerUpRight size={11} /> Forwarded
             </div>
-          </div>
-        ) : message.file_url && message.msg_type === 'image' ? (
-          <ImageBubble src={message.file_url} alt={message.file_name || undefined} isMine={isMine} />
-        ) : message.file_url && message.msg_type === 'video' ? (
-          <VideoBubble src={message.file_url} isMine={isMine} />
-        ) : message.file_url && message.msg_type === 'audio' ? (
-          <AudioBubble src={message.file_url} isMine={isMine} />
-        ) : message.file_url && (message.msg_type === 'document' || message.msg_type === 'file') ? (
-          <FileBubble
-            fileName={message.file_name || 'File'}
-            fileUrl={message.file_url}
-            fileSize={message.file_size}
-            fileMime={message.file_mime}
-            isMine={isMine}
-          />
-        ) : (
-          <p
-            style={{
-              fontSize: 14,
-              lineHeight: 1.45,
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              margin: 0,
-              color: isMine ? '#fff' : 'var(--chat-recv-text)',
-            }}
-          >
-            {message.content}
-          </p>
-        )}
+          )}
 
-        {/* Time + status */}
-        {!isEditing && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 3,
-              marginTop: 3,
-              justifyContent: isMine ? 'flex-end' : 'flex-start',
-            }}
-          >
-            <span style={{ fontSize: 11, color: isMine ? 'rgba(255,255,255,0.6)' : 'var(--chat-ts-recv)', userSelect: 'none' }}>
-              {time}
-            </span>
-            {isMine && (
-              <span style={{ marginLeft: 1 }}>
-                {isRead
-                  ? <CheckCheck size={14} style={{ color: '#93c5fd' }} />
-                  : isDelivered
-                    ? <CheckCheck size={14} style={{ color: 'rgba(255,255,255,0.5)' }} />
-                    : <Check size={14} style={{ color: 'rgba(255,255,255,0.5)' }} />
-                }
-              </span>
-            )}
+          {/* Quoted Reply Strip */}
+          {!isDeleted && message.reply_to && (
+            <button
+              type="button"
+              onClick={() => onJumpToMessage?.(message.reply_to!.id)}
+              className={`w-full text-left mb-1.5 pl-2.5 pr-3 py-1.5 rounded-lg border-l-[3px] transition-opacity hover:opacity-90 ${
+                isMine
+                  ? 'bg-black/20 border-white/75'
+                  : 'bg-[var(--bg-input)] border-[var(--accent)]'
+              }`}
+            >
+              <p
+                className={`text-[11px] font-bold truncate ${
+                  isMine ? 'text-white/95' : 'text-[var(--accent-light)]'
+                }`}
+              >
+                {message.reply_to.sender_name}
+              </p>
+              <p
+                className={`text-xs truncate ${
+                  isMine ? 'text-white/75' : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                {message.reply_to.deleted_for_everyone
+                  ? '🚫 This message was deleted'
+                  : message.reply_to.msg_type === 'image'
+                    ? '📷 Photo'
+                    : message.reply_to.msg_type === 'video'
+                      ? '🎥 Video'
+                      : message.reply_to.msg_type === 'audio'
+                        ? '🎤 Voice note'
+                        : message.reply_to.content || message.reply_to.file_name || 'Message'}
+              </p>
+            </button>
+          )}
+
+          {/* Content Body */}
+          {isDeleted ? (
+            <p
+              className={`flex items-center gap-1.5 text-[13.5px] italic ${
+                isMine ? 'text-white/65' : 'text-[var(--text-muted)]'
+              }`}
+            >
+              <Ban size={13} /> This message was deleted
+            </p>
+          ) : isEditing ? (
+            <div className="space-y-2 min-w-[220px]">
+              <textarea
+                ref={editInputRef}
+                value={editText}
+                onChange={(e) => setEditText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSaveEdit();
+                  }
+                  if (e.key === 'Escape') setIsEditing(false);
+                }}
+                rows={2}
+                className="w-full rounded-lg bg-black/25 border border-white/25 px-2.5 py-1.5 text-sm text-white outline-none resize-none"
+              />
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-2.5 py-1 rounded-md text-xs font-medium bg-white/10 hover:bg-white/20 text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveEdit}
+                  className="px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 hover:bg-white/90"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          ) : message.file_url && message.msg_type === 'image' ? (
+            <ImageBubble
+              src={message.file_url}
+              alt={message.file_name || undefined}
+              caption={message.content}
+              isMine={isMine}
+              onOpenLightbox={() => onOpenLightbox?.(message)}
+            />
+          ) : message.file_url && message.msg_type === 'video' ? (
+            <VideoBubble
+              src={message.file_url}
+              thumbnailUrl={message.thumbnail_url}
+              caption={message.content}
+              isMine={isMine}
+              onOpenLightbox={() => onOpenLightbox?.(message)}
+            />
+          ) : message.file_url && message.msg_type === 'audio' ? (
+            <AudioBubble
+              src={message.file_url}
+              isMine={isMine}
+              durationMs={message.audio_duration_ms}
+              waveform={message.waveform}
+            />
+          ) : message.file_url && (message.msg_type === 'document' || message.msg_type === 'file') ? (
+            <FileBubble
+              fileName={message.file_name || 'File'}
+              fileUrl={message.file_url}
+              fileSize={message.file_size}
+              fileMime={message.file_mime}
+              isMine={isMine}
+            />
+          ) : (
+            <p className="text-[14.5px] leading-[1.45] whitespace-pre-wrap break-words">
+              {message.content}
+            </p>
+          )}
+
+          {/* Timestamp + Edited + Star + Delivery Ticks */}
+          {!isEditing && (
+            <div
+              className={`flex items-center justify-end gap-1 mt-1 select-none ${
+                isMine ? 'text-[var(--bubble-mine-meta)]' : 'text-[var(--bubble-other-meta)]'
+              }`}
+            >
+              {message.is_starred && <Star size={10} className="fill-amber-400 text-amber-400" />}
+              {message.is_edited && !isDeleted && (
+                <span className="text-[10.5px] italic opacity-80">edited</span>
+              )}
+              <span className="text-[10.5px] leading-none">{time}</span>
+
+              {isMine && !isDeleted && (
+                <span className="inline-flex items-center ml-0.5">
+                  {message.status === 'sending' ? (
+                    <Clock size={12} className="opacity-70" />
+                  ) : message.status === 'failed' ? (
+                    <button
+                      type="button"
+                      onClick={() => onRetry?.(message)}
+                      title="Failed to send — click to retry"
+                      className="inline-flex items-center gap-0.5 text-red-300 hover:text-white font-semibold text-[10px]"
+                    >
+                      <AlertCircle size={13} /> Retry
+                    </button>
+                  ) : message.status === 'read' ? (
+                    <CheckCheck size={14} className="text-[var(--tick-read)]" />
+                  ) : message.status === 'delivered' ? (
+                    <CheckCheck size={14} className="opacity-80" />
+                  ) : (
+                    <Check size={13} className="opacity-75" />
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Reaction Pills */}
+        {!isDeleted && reactions.length > 0 && (
+          <div className={`flex flex-wrap gap-1 mt-1 px-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
+            {reactions.map((r) => (
+              <button
+                key={r.emoji}
+                type="button"
+                onClick={() => onReact?.(message.id, r.emoji)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-all ${
+                  r.me
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)] font-semibold'
+                    : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <span>{r.emoji}</span>
+                {r.count > 1 && <span className="text-[11px]">{r.count}</span>}
+              </button>
+            ))}
           </div>
         )}
       </div>
 
-      {isMine && isHovering && !isEditing && (
-        <button onClick={handleDotsClick} className="icon-btn" style={{ width: 28, height: 28, flexShrink: 0 }}>
-          <MoreVertical size={16} />
-        </button>
+      {/* Hover Quick Actions (right side of OTHER bubbles) */}
+      {!isMine && !isDeleted && !isTemp && (
+        <div className="relative flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity self-center">
+          {showReactBar && (
+            <div className="absolute bottom-full left-0 mb-1.5 flex items-center gap-0.5 px-2 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-xl z-30 animate-fade-in">
+              {QUICK_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => {
+                    onReact?.(message.id, em);
+                    setShowReactBar(false);
+                  }}
+                  className="w-7 h-7 rounded-full hover:bg-[var(--bg-hover)] hover:scale-125 transition-transform flex items-center justify-center text-base"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowReactBar((v) => !v)}
+            title="React"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          >
+            <SmilePlus size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onReply?.(message)}
+            title="Reply"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          >
+            <Reply size={15} />
+          </button>
+          <MessageContextMenu
+            message={message}
+            isMine={false}
+            onReply={onReply}
+            onCopy={handleCopy}
+            onForward={onForward}
+            onStar={onStar}
+            onDelete={onDelete}
+          />
+        </div>
       )}
     </div>
+  );
+}
+
+function MessageContextMenu({
+  message,
+  isMine,
+  onReply,
+  onCopy,
+  onForward,
+  onStar,
+  onStartEdit,
+  onShowInfo,
+  onDelete,
+}: {
+  message: Message;
+  isMine: boolean;
+  onReply?: (msg: Message) => void;
+  onCopy: () => void;
+  onForward?: (msg: Message) => void;
+  onStar?: (id: string) => void;
+  onStartEdit?: () => void;
+  onShowInfo?: (msg: Message) => void;
+  onDelete?: (id: string, scope: 'everyone' | 'me') => void;
+}) {
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          aria-label="Message actions"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+        >
+          <MoreVertical size={15} />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align={isMine ? 'end' : 'start'}
+          sideOffset={4}
+          className="z-50 min-w-[180px] rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] p-1.5 shadow-xl text-sm animate-fade-in"
+        >
+          <DropdownMenu.Item
+            onSelect={() => onReply?.(message)}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+          >
+            <Reply size={14} /> Reply
+          </DropdownMenu.Item>
+
+          {message.content && (
+            <DropdownMenu.Item
+              onSelect={onCopy}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+            >
+              <Copy size={14} /> Copy text
+            </DropdownMenu.Item>
+          )}
+
+          <DropdownMenu.Item
+            onSelect={() => onForward?.(message)}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+          >
+            <Forward size={14} /> Forward
+          </DropdownMenu.Item>
+
+          <DropdownMenu.Item
+            onSelect={() => onStar?.(message.id)}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+          >
+            <Star size={14} className={message.is_starred ? 'fill-amber-400 text-amber-400' : ''} />
+            {message.is_starred ? 'Unstar' : 'Star message'}
+          </DropdownMenu.Item>
+
+          {isMine && message.msg_type === 'text' && onStartEdit && (
+            <DropdownMenu.Item
+              onSelect={onStartEdit}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+            >
+              <Edit2 size={14} /> Edit
+            </DropdownMenu.Item>
+          )}
+
+          {isMine && onShowInfo && (
+            <DropdownMenu.Item
+              onSelect={() => onShowInfo(message)}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+            >
+              <Info size={14} /> Message info
+            </DropdownMenu.Item>
+          )}
+
+          <DropdownMenu.Separator className="h-px bg-[var(--border-subtle)] my-1" />
+
+          <DropdownMenu.Item
+            onSelect={() => onDelete?.(message.id, 'me')}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer outline-none"
+          >
+            <Trash2 size={14} /> Delete for me
+          </DropdownMenu.Item>
+
+          {isMine && (
+            <DropdownMenu.Item
+              onSelect={() => onDelete?.(message.id, 'everyone')}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[var(--danger)] hover:bg-red-500/10 cursor-pointer outline-none"
+            >
+              <Trash2 size={14} /> Delete for everyone
+            </DropdownMenu.Item>
+          )}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }

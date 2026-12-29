@@ -1,57 +1,78 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
+ *
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
 
-import { z } from 'zod';
-import { ContactUserSchema } from './user.types';
+import type { Message, MessageStatus, MessageType } from './message.types';
 
-export const ParticipantSchema = z.object({
-  user_id: z.string().uuid(),
-  first_name: z.string(),
-  last_name: z.string(),
-  profile_url: z.string().nullable().optional(),
-  phone: z.string(),
-  bio: z.string().nullable().optional(),
-});
-export type Participant = z.infer<typeof ParticipantSchema>;
+export interface Participant {
+  user_id: string;
+  username?: string;
+  first_name: string;
+  last_name: string;
+  profile_url: string | null;
+  phone: string;
+  bio?: string | null;
+  role?: 'owner' | 'admin' | 'member';
+  is_online?: boolean;
+  last_seen_at?: string | null;
+}
 
-export const LastMessagePreviewSchema = z.object({
-  content: z.string().nullable().optional(),
-  msg_type: z.string(),
-  sender_id: z.string(),
-  sent_at: z.string(),
-});
-export type LastMessagePreview = z.infer<typeof LastMessagePreviewSchema>;
+export interface LastMessagePreview {
+  id?: string | null;
+  content: string | null;
+  msg_type: MessageType;
+  sender_id: string;
+  sender_name?: string | null;
+  sent_at: string;
+  status: MessageStatus;
+  deleted_for_everyone?: boolean;
+}
 
-export const ChatListItemSchema = z.object({
-  id: z.string().uuid(),
-  created_at: z.string(),
-  participants: ParticipantSchema,
-  last_message: LastMessagePreviewSchema.nullable().optional(),
-});
-export type ChatListItem = z.infer<typeof ChatListItemSchema>;
+export interface ChatListItem {
+  id: string;
+  is_group: boolean;
+  name?: string | null;
+  description?: string | null;
+  avatar_url?: string | null;
+  created_by?: string | null;
+  created_at: string;
+  participants: Participant | null;
+  members: Participant[];
+  last_message: LastMessagePreview | null;
+  unread_count: number;
+  is_pinned: boolean;
+  pinned_at?: string | null;
+  is_muted: boolean;
+  muted_until?: string | null;
+  is_archived: boolean;
+  my_role?: 'owner' | 'admin' | 'member';
+}
 
-export const MessageOutSchema = z.object({
-  id: z.string().uuid(),
-  content: z.string().nullable().optional(),
-  sender_id: z.string().uuid(),
-  chat_id: z.string().uuid(),
-  sent_at: z.string(),
-});
-export type MessageOut = z.infer<typeof MessageOutSchema>;
+export interface StartChatResponse {
+  chat_id: string;
+  is_new: boolean;
+  message: Message;
+}
 
-export const StartChatRequestSchema = z.object({
-  recipient_id: z.string().uuid(),
-  message: z.string().min(1),
-});
-export type StartChatRequest = z.infer<typeof StartChatRequestSchema>;
+export interface CreateGroupInput {
+  name: string;
+  description?: string;
+  avatar_url?: string;
+  member_ids: string[];
+}
 
-export const StartChatResponseSchema = z.object({
-  chat_id: z.string().uuid(),
-  is_new: z.boolean(),
-  message: MessageOutSchema,
-});
-export type StartChatResponse = z.infer<typeof StartChatResponseSchema>;
+export interface UpdateGroupInput {
+  name?: string;
+  description?: string;
+  avatar_url?: string;
+}
+
+export interface ChatPreferencesInput {
+  is_pinned?: boolean;
+  is_muted?: boolean;
+  muted_until?: string | null;
+  is_archived?: boolean;
+}

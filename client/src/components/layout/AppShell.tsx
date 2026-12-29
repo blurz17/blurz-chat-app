@@ -1,58 +1,71 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
+import { WifiOff, Loader2 } from 'lucide-react';
 import NavRail from './NavRail';
 import MobileTabBar from './MobileTabBar';
 import { useUIStore } from '../../store/ui.store';
+import { useCurrentUser } from '../../hooks/useUser';
+import { WebSocketProvider } from '../../providers/WebSocketProvider';
+import { CallProvider } from '../../providers/CallProvider';
 
-export default function AppShell() {
+function ConnectionStatusBanner() {
+  const connectionState = useUIStore((s) => s.connectionState);
+  if (connectionState === 'connected' || connectionState === 'connecting') return null;
+
+  const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+  return (
+    <div className="flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium bg-amber-500/15 text-amber-300 border-b border-amber-500/20 shrink-0">
+      {isOffline ? (
+        <>
+          <WifiOff size={13} />
+          <span>You&apos;re offline — messages will be queued and sent automatically.</span>
+        </>
+      ) : (
+        <>
+          <Loader2 size={13} className="animate-spin" />
+          <span>Reconnecting to Blurz…</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function AppShellInner() {
+  useCurrentUser();
+
   const activeChatId = useUIStore((s) => s.activeChatId);
   const location = useLocation();
   const isInChat = location.pathname.startsWith('/chat') && !!activeChatId;
 
-  // Request notification permission once for authenticated users
-  useEffect(() => {
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
-    }
-  }, []);
-
   return (
-    <div
-      style={{
-        display: 'flex',
-        height: '100dvh',
-        overflow: 'hidden',
-        background: 'var(--color-bg-primary)',
-      }}
-    >
-      {/* Desktop nav rail — hidden on mobile */}
+    <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg-app)]">
       <NavRail />
 
-      {/* Main content — on mobile add bottom padding only when tab bar shows */}
-      <main
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          minWidth: 0,
-          overflow: 'hidden',
-          // Bottom padding for mobile tab bar (only when tab bar is shown)
-          paddingBottom: isInChat ? 0 : undefined,
-        }}
-        className={isInChat ? '' : 'mobile-main-padded'}
-      >
-        <Outlet />
-      </main>
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        <ConnectionStatusBanner />
+        <main
+          className={`flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden ${
+            isInChat ? '' : 'pb-15 md:pb-0'
+          }`}
+        >
+          <Outlet />
+        </main>
+      </div>
 
-      {/* Mobile bottom tab bar — only when NOT viewing a chat */}
       {!isInChat && <MobileTabBar />}
     </div>
+  );
+}
+
+export default function AppShell() {
+  return (
+    <WebSocketProvider>
+      <CallProvider>
+        <AppShellInner />
+      </CallProvider>
+    </WebSocketProvider>
   );
 }

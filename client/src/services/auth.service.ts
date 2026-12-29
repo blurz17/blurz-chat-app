@@ -1,17 +1,27 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
+ *
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
 
-import api, { extractErrorMessage } from '../lib/axios';
-import type { LoginInput, SignupInput, LoginResponse } from '../types/auth.types';
+import api from '../lib/axios';
+import type {
+  ActiveSession,
+  LoginInput,
+  LoginResponse,
+  RefreshResponse,
+  SignupInput,
+} from '../types/auth.types';
 import type { User } from '../types/user.types';
 
 export const authService = {
   login: async (data: LoginInput): Promise<LoginResponse> => {
-    const response = await api.post('/auth/login', data);
+    const response = await api.post('/auth/login', {
+      identifier: data.identifier || data.email,
+      email: data.email || data.identifier,
+      password: data.password,
+    });
     return response.data;
   },
 
@@ -24,7 +34,7 @@ export const authService = {
     try {
       await api.post('/auth/logout');
     } catch {
-      // Logout should always succeed client-side
+      // Logout always succeeds client-side
     }
   },
 
@@ -33,8 +43,28 @@ export const authService = {
     return response.data;
   },
 
-  refreshToken: async (): Promise<{ access_token: string }> => {
-    const response = await api.post('/auth/refresh_token');
+  refresh: async (): Promise<RefreshResponse> => {
+    const response = await api.post('/auth/refresh');
+    return response.data;
+  },
+
+  issueWsTicket: async (): Promise<{ ticket: string; expires_in: number }> => {
+    const response = await api.post('/auth/ws-ticket');
+    return response.data;
+  },
+
+  getSessions: async (): Promise<ActiveSession[]> => {
+    const response = await api.get('/auth/sessions');
+    return response.data;
+  },
+
+  revokeSession: async (sessionId: string): Promise<{ message: string }> => {
+    const response = await api.delete(`/auth/sessions/${sessionId}`);
+    return response.data;
+  },
+
+  revokeOtherSessions: async (): Promise<{ message: string; revoked_count: number }> => {
+    const response = await api.delete('/auth/sessions');
     return response.data;
   },
 
@@ -46,19 +76,16 @@ export const authService = {
     return response.data;
   },
 
-  // ── Resend verification email ───────────────────────────────────────
   resendVerification: async (email: string): Promise<{ message: string }> => {
     const response = await api.post('/auth/resend_verify_link', { email });
     return response.data;
   },
 
-  // ── Request password reset (forgot password) ───────────────────────
   requestPasswordReset: async (email: string): Promise<{ message: string }> => {
     const response = await api.post('/auth/password_reset', { email });
     return response.data;
   },
 
-  // ── Confirm password reset with token ──────────────────────────────
   confirmPasswordReset: async (
     token: string,
     newPassword: string,
@@ -71,7 +98,6 @@ export const authService = {
     return response.data;
   },
 
-  // ── Delete account ─────────────────────────────────────────────────
   deleteAccount: async (): Promise<{ message: string }> => {
     const response = await api.delete('/users/me');
     return response.data;

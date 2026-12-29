@@ -1,11 +1,8 @@
 /*
  * Copyright (c) 2026 Blurz
- * 
- * This source code is licensed under the MIT license found in the
- * LICENSE file in the root directory of this source tree.
  */
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser, useUpdateProfile, ME_KEY } from '../../../hooks/useUser';
@@ -22,24 +19,35 @@ export function useProfileForm() {
     last_name: '',
     bio: '',
   });
-  const [initialized, setInitialized] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  if (user && !initialized) {
-    setForm({
-      username: user.username || '',
-      first_name: user.first_name || '',
-      last_name: user.last_name || '',
-      bio: user.bio || '',
-    });
-    setInitialized(true);
-  }
+  useEffect(() => {
+    if (user) {
+      setForm({
+        username: user.username || '',
+        first_name: user.first_name || '',
+        last_name: user.last_name || '',
+        bio: user.bio || '',
+      });
+    }
+  }, [user]);
 
-  const setFieldValue = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((prev) => ({ ...prev, [key]: e.target.value }));
+  const setFieldValue =
+    (key: 'username' | 'first_name' | 'last_name' | 'bio') =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
-  const handleSave = () => {
+  const isDirty = Boolean(
+    user &&
+      (form.username !== (user.username || '') ||
+        form.first_name !== (user.first_name || '') ||
+        form.last_name !== (user.last_name || '') ||
+        form.bio !== (user.bio || '')),
+  );
+
+  const handleSave = (e?: React.FormEvent) => {
+    e?.preventDefault();
     updateMutation.mutate(form, {
       onSuccess: () => toast.success('Profile updated!'),
     });
@@ -61,20 +69,21 @@ export function useProfileForm() {
     }
 
     setIsUploading(true);
-
-    toast.promise(
-      mediaService.uploadProfilePicture(file).then(() => {
-        queryClient.invalidateQueries({ queryKey: ME_KEY });
-      }),
-      {
-        loading: 'Uploading to Cloudinary...',
-        success: 'Profile picture updated!',
-        error: 'Failed to upload image'
-      }
-    ).finally(() => {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    });
+    toast
+      .promise(
+        mediaService.uploadProfilePicture(file).then(() => {
+          queryClient.invalidateQueries({ queryKey: ME_KEY });
+        }),
+        {
+          loading: 'Uploading profile picture…',
+          success: 'Profile picture updated!',
+          error: 'Failed to upload image',
+        },
+      )
+      .finally(() => {
+        setIsUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      });
   };
 
   const fullName = `${user?.first_name ?? ''} ${user?.last_name ?? ''}`.trim();
@@ -83,6 +92,7 @@ export function useProfileForm() {
     user,
     isLoading,
     form,
+    isDirty,
     setFieldValue,
     handleSave,
     handleFileChange,
