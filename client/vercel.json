@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/v1/:path*",
-      "destination": "https://blurz-chat-app.onrender.com/api/v1/:path*"
+      "destination": "https://blurz-chat-api-f6ef00a9f5b8.herokuapp.com/api/v1/:path*"
     },
     {
       "source": "/(.*)",
